@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a push when the scrub list matches anything in the repo or its history.
+exec node "$(git rev-parse --show-toplevel)/scripts/scrub.ts"
