@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
@@ -65,6 +66,15 @@ describe('prior-art reminder hook', () => {
   it('accepts an absolute path', () => {
     setConfig({});
     assert.match(remind(join(repo, 'src', 'big.ts'), fileOf(151)).message ?? '', /has 151 lines/);
+  });
+
+  // macOS temp folders sit behind a link and Windows ones may use short names, while git prints
+  // the real path.
+  it('accepts a path that reaches the repo through a linked folder', () => {
+    setConfig({});
+    const linked = join(root, 'linked');
+    symlinkSync(repo, linked, 'junction');
+    assert.match(remind(join(linked, 'src', 'big.ts'), fileOf(151), linked).message ?? '', /has 151 lines/);
   });
 
   it('stays quiet for a file that already exists', () => {

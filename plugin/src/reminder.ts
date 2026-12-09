@@ -1,6 +1,7 @@
 // The prior-art reminder: when an agent creates a large new source file, remind it of the
 // prior-art rule. It never blocks the write.
-import { isAbsolute, join, relative } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 
 import { ConfigError, findConfig, loadConfig, type Config } from './config.ts';
 import { exists } from './files.ts';
@@ -15,6 +16,18 @@ function ruleNames(pointer: typeof GENERIC | string[] | undefined): string {
     return join(GUARDRAILS_DIR, GENERIC_RULES.priorArt);
   }
   return pointer.join(' and ');
+}
+
+// The real path of a file that may not exist yet: the real path of its nearest existing folder,
+// plus the rest. git prints real paths, and a temp folder can be a link (macOS) or a short name
+// (Windows).
+function realPath(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
 }
 
 export function priorArtReminder(event: NewFileEvent): string | undefined {
@@ -35,7 +48,7 @@ export function priorArtReminder(event: NewFileEvent): string | undefined {
     throw error;
   }
   const { reminder, priorArt } = config.guardrails;
-  const path = relative(repo, absolute).replaceAll('\\', '/');
+  const path = relative(realPath(repo), realPath(absolute)).replaceAll('\\', '/');
   if (path.startsWith('../') || !matchesAny(path, reminder.paths) || matchesAny(path, reminder.exclude)) {
     return undefined;
   }
