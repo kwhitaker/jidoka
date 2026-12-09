@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { NAME } from './name.ts';
 import { spawnSpec } from './procs.ts';
 
 // The first start downloads the server, so the default limit is long.
@@ -14,7 +15,7 @@ const HANDSHAKE = {
   params: {
     protocolVersion: '2025-06-18',
     capabilities: {},
-    clientInfo: { name: 'jidoka-doctor', version: '1' },
+    clientInfo: { name: `${NAME}-doctor`, version: '1' },
   },
 };
 

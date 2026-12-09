@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { appendLine, isFile, isoNow } from './files.ts';
+import { NAME } from './name.ts';
 import type { SpecRun, TestResult, TestRunner } from './runners.ts';
 
 export const ASSERTION_PATTERNS: RegExp[] = [
@@ -115,7 +116,7 @@ function runnerFolder(spec: string, worktree: string): string {
 
 export async function runSpec(options: SpecOptions): Promise<{ rel: string; run: SpecRun }> {
   const { path, worktree } = resolveSpec(options);
-  const scratch = mkdtempSync(join(tmpdir(), 'jidoka-red-'));
+  const scratch = mkdtempSync(join(tmpdir(), `${NAME}-red-`));
   try {
     const run = await options.runner.runSpec({
       worktree,
@@ -131,7 +132,7 @@ export async function runSpec(options: SpecOptions): Promise<{ rel: string; run:
 }
 
 function refuse(message: string): void {
-  console.error(`jidoka red: ${message}`);
+  console.error(`${NAME} red: ${message}`);
 }
 
 function didNotRun(output: string): string {

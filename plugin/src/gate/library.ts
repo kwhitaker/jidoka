@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { NAME } from '../name.ts';
 import { isDir, isFile, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines } from '../git.ts';
 import { matchesAny } from '../glob.ts';
@@ -214,7 +215,7 @@ export function createLibrary(slice: GateSlice): GateLibrary {
       return fail(
         'The diff changes files that decide how the checks run:',
         ...hits.map((path) => `  ${path}`),
-        'If the issue needs this change, run `jidoka block` and ask the person. Only the person runs `jidoka allow <file>`.',
+        `If the issue needs this change, run '${NAME} block' and ask the person. Only the person runs '${NAME} allow <file>'.`,
       );
     },
 
@@ -330,7 +331,7 @@ export function createLibrary(slice: GateSlice): GateLibrary {
       ];
       if (options.reds) {
         lines.push(
-          'For a missing red: take out the behaviour the test checks, run `jidoka red <spec> "<test name>"`, and put the behaviour back.',
+          `For a missing red: take out the behaviour the test checks, run '${NAME} red <spec> "<test name>"', and put the behaviour back.`,
         );
       }
       return { passed: false, lines };

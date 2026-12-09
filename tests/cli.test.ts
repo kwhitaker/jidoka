@@ -1,0 +1,224 @@
+import { appendFileSync, chmodSync, existsSync, rmSync } from 'node:fs';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+import { git, read, write } from './helpers.ts';
+import { Sandbox } from './sandbox.ts';
+
+describe('cli lifecycle and gate', () => {
+  let box: Sandbox;
+
+  beforeEach(() => {
+    box = new Sandbox();
+  });
+
+  afterEach(() => {
+    box.cleanup();
+  });
+
+  function commit(cwd: string, name: string, text = name): void {
+    write(join(cwd, name), text);
+    git(cwd, 'add', name);
+    git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', name);
+  }
+
+  function addDependencyBranch(): string {
+    git(box.main, 'branch', 'dep', box.base);
+    const dep = join(box.root, 'dep');
+    git(box.main, 'worktree', 'add', '-q', dep, 'dep');
+    return dep;
+  }
+
+  function codeRuns(): number {
+    const path = box.sliceFile('code-runs');
+    return existsSync(path) ? read(path).split('\n').filter(Boolean).length : 0;
+  }
+
+  function writeReport(text: string): void {
+    write(box.sliceFile('report.md'), text);
+  }
+
+  it('new refuses the main checkout', () => {
+    const result = box.jidoka(
+      ['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1'],
+      { cwd: box.main },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /main checkout/);
+  });
+
+  it('new refuses a missing or unsubstituted session', () => {
+    const missing = box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base]);
+    assert.match(missing.stderr, /--session/);
+    const literal = box.jidoka([
+      'new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', '${CLAUDE_SESSION_ID}',
+    ]);
+    assert.equal(literal.status, 1);
+    assert.equal(existsSync(box.sliceDir()), false);
+  });
+
+  it('start refuses a slice file with placeholders', () => {
+    box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
+    const result = box.jidoka(['start']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /placeholders/);
+    assert.equal(box.state(), 'planning');
+  });
+
+  it('new records the branch and the first step', () => {
+    box.newSlice();
+    assert.equal(read(box.sliceFile('branch')).trim(), 'feature/ab-1-test');
+    assert.match(read(box.sliceFile('steps.log')), /4\tSlice file/);
+  });
+
+  it('check fails then passes and a pass on the same tree is cached', () => {
+    box.newSlice();
+    const failed = box.jidoka(['check']);
+    assert.equal(failed.status, 2);
+    assert.match(failed.stdout, /FAIL unit tests/);
+    box.changeTree('PASS');
+    assert.equal(box.jidoka(['check']).status, 0);
+    assert.equal(box.state(), 'passed');
+    assert.match(box.jidoka(['check']).stdout, /unchanged since last run/);
+  });
+
+  it('a failed check after a pass sets the state back to running', () => {
+    box.runningSlice();
+    box.changeTree('PASS');
+    box.jidoka(['check']);
+    assert.equal(box.state(), 'passed');
+    rmSync(join(box.worktree, 'PASS'));
+    assert.equal(box.jidoka(['check']).status, 2);
+    assert.equal(box.state(), 'running');
+  });
+
+  it('a change to the slice files makes a cached pass stale', () => {
+    box.runningSlice();
+    box.changeTree('PASS');
+    box.jidoka(['check']);
+    appendFileSync(box.sliceFile('report.md'), 'more\n');
+    assert.doesNotMatch(box.jidoka(['check']).stdout, /unchanged since last run/);
+  });
+
+  it('a tree that changes during the gate fails', () => {
+    box.runningSlice();
+    box.changeTree('PASS');
+    box.changeTree('WRITE_DURING_GATE');
+    const result = box.jidoka(['check']);
+    assert.equal(result.status, 2);
+    assert.match(result.stdout, /FAIL tree unchanged during the gate/);
+    assert.match(read(box.sliceFile('gate.log')), /written-by-gate\.txt/);
+  });
+
+  it('check refuses while a gate for the slice runs', () => {
+    box.runningSlice();
+    write(box.sliceFile('gate.pid'), String(process.pid));
+    const result = box.jidoka(['check']);
+    assert.equal(result.status, 2);
+    assert.match(result.stdout, /already in progress/);
+  });
+
+  it('base moves the slice commits onto the new base', () => {
+    box.newSlice();
+    commit(box.worktree, 'slice-work.txt');
+    const dep = addDependencyBranch();
+    commit(dep, 'dep-work.txt');
+    const result = box.jidoka(['base', 'dep']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(read(box.sliceFile('base')).trim(), 'dep');
+    const log = git(box.worktree, 'log', '--format=%s', '-3').split(/\s+/).filter(Boolean);
+    assert.deepEqual(log.slice(0, 2), ['slice-work.txt', 'dep-work.txt']);
+  });
+
+  it('base refuses a dirty tree and a missing branch', () => {
+    box.newSlice();
+    assert.match(box.jidoka(['base', 'nope']).stderr, /does not exist/);
+    box.changeTree('loose.txt');
+    assert.match(box.jidoka(['base', box.base]).stderr, /commit the work/);
+  });
+
+  it('base leaves everything as it was on a conflict', () => {
+    box.newSlice();
+    commit(box.worktree, 'same.txt');
+    const head = git(box.worktree, 'rev-parse', 'HEAD').trim();
+    const dep = addDependencyBranch();
+    commit(dep, 'same.txt', 'other');
+    const result = box.jidoka(['base', 'dep']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /conflict with dep in same\.txt/);
+    assert.equal(git(box.worktree, 'rev-parse', 'HEAD').trim(), head);
+    assert.equal(read(box.sliceFile('base')).trim(), box.base);
+  });
+
+  it('base reports a failed rebase that is not a conflict', () => {
+    box.newSlice();
+    commit(box.worktree, 'slice-work.txt');
+    const dep = addDependencyBranch();
+    commit(dep, 'dep-work.txt');
+    const hooks = join(box.root, 'hooks');
+    write(join(hooks, 'pre-rebase'), '#!/bin/sh\necho refused by the pre-rebase hook >&2\nexit 1\n');
+    chmodSync(join(hooks, 'pre-rebase'), 0o755);
+    git(box.main, 'config', 'core.hooksPath', hooks);
+    const result = box.jidoka(['base', 'dep']);
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stderr, /conflict/);
+    assert.match(result.stderr, /refused by the pre-rebase hook/);
+    assert.equal(read(box.sliceFile('base')).trim(), box.base);
+  });
+
+  it('a report change after the code passed runs only the report step', () => {
+    box.newSlice('fake-report');
+    box.changeTree('PASS');
+    assert.equal(box.jidoka(['check']).status, 2);
+    assert.equal(codeRuns(), 1);
+    writeReport('# Report\nTODO: still open\nComments added: 0\n');
+    const open = box.jidoka(['check']);
+    assert.equal(open.status, 2);
+    assert.match(open.stdout, /TODO placeholders/);
+    assert.equal(codeRuns(), 1);
+    writeReport('# Report\nDone.\nComments added: 0\n');
+    const done = box.jidoka(['check']);
+    assert.equal(done.status, 0, done.stdout);
+    assert.equal(codeRuns(), 1);
+    assert.match(read(box.sliceFile('gate.log')), /only "report written" runs/);
+  });
+
+  it('a code change after a pass runs the whole gate', () => {
+    box.newSlice('fake-report');
+    box.changeTree('PASS');
+    writeReport('# Report\nDone.\nComments added: 0\n');
+    assert.equal(box.jidoka(['check']).status, 0);
+    box.changeTree('more.txt');
+    assert.equal(box.jidoka(['check']).status, 0);
+    assert.equal(codeRuns(), 2);
+  });
+
+  it('a failed code step makes the next run whole', () => {
+    box.newSlice('fake-report');
+    assert.equal(box.jidoka(['check']).status, 2);
+    writeReport('# Report\nDone.\nComments added: 0\n');
+    assert.equal(box.jidoka(['check']).status, 2);
+    assert.equal(codeRuns(), 2);
+  });
+
+  it('a config change fails until the person allows it', () => {
+    const lastReadmeChange = git(box.main, 'log', '-1', '--format=%H', '--', 'README.md').trim();
+    box.newSlice('fake-config', `${lastReadmeChange}~1`);
+    const failed = box.jidoka(['check']);
+    assert.equal(failed.status, 2);
+    assert.match(read(box.sliceFile('gate.log')), /  README\.md/);
+    box.jidoka(['allow', 'README.md']);
+    assert.equal(box.jidoka(['check']).status, 0);
+  });
+
+  it('ref makes a detached worktree of the commit', () => {
+    const result = box.jidoka(['ref', box.base]);
+    assert.equal(result.status, 0, result.stderr);
+    const path = result.stdout.trim();
+    const folder = path.split(/[\\/]/).pop() ?? '';
+    assert.ok(folder.startsWith('main-ref-'), folder);
+    assert.ok(existsSync(path));
+    assert.equal(box.jidoka(['ref', box.base]).stdout.trim(), path);
+  });
+});

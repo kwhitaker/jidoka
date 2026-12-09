@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { NAME } from '../name.ts';
 import { readLines, readText } from '../files.ts';
 import { gitLines } from '../git.ts';
 
@@ -130,7 +131,7 @@ export function criteriaMisses(options: CriteriaOptions): string[] {
         );
         if (!recorded) {
           const where = file ? ` in ${file}` : '';
-          misses.push(`criterion ${number}: no \`jidoka red\` line for "${test}"${where}`);
+          misses.push(`criterion ${number}: no \`${NAME} red\` line for "${test}"${where}`);
         }
       }
     }

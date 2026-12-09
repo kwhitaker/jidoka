@@ -61,7 +61,7 @@ function styleFiles(cwd: string, folder: string, extensions: string[]): string[]
     return found;
   }
   for (const entry of entries) {
-    const path = `${folder}/${entry.name}`;
+    const path = folder === '.' ? entry.name : `${folder}/${entry.name}`;
     if (entry.isDirectory()) {
       if (!SKIPPED_FOLDERS.has(entry.name)) {
         found.push(...styleFiles(cwd, path, extensions));
