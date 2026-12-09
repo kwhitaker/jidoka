@@ -9,8 +9,9 @@ import { activeDir } from '../../src/paths.ts';
 
 export const TOOL = 'claude-code';
 export const SUPPORT_LEVEL = 3;
-// Claude Code ends a run of Stop blocks on its own. This is its documented default, and the core
-// marks the slice blocked one block before it.
+// Claude Code ends a long run of Stop blocks on its own. Its code reads the cap from
+// CLAUDE_CODE_STOP_HOOK_BLOCK_CAP with 8 as the default. The core marks the slice blocked at the cap,
+// so the turn ends on a clear block.
 export const DEFAULT_BLOCK_CAP = 8;
 
 export type ClaudeInput = {
