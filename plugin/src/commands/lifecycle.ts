@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ConfigError, DEFAULT_GATE, loadConfig } from '../config.ts';
+import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
 import { NAME } from '../name.ts';
@@ -143,11 +144,49 @@ export function start(args: string[]): void {
     }
     fail(`no session is registered; run '${NAME} start --session <session id>'`);
   }
-  if (readText(file(dir, 'slice.md')).includes('{{')) {
+  const sliceMd = readText(file(dir, 'slice.md'));
+  if (sliceMd.includes('{{')) {
     fail('slice.md still has unfilled {{placeholders}}');
   }
+  checkStack(dir, sliceMd);
   setState(dir, 'running');
   say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
+}
+
+// A slice into an area with no recorded stack decision stops before the gate turns on.
+function checkStack(dir: string, sliceMd: string): void {
+  const worktree = readLine(file(dir, 'worktree'));
+  let loaded;
+  try {
+    loaded = loadConfig(worktree);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      fail(error.message);
+    }
+    throw error;
+  }
+  const waiver = waiverFor(loaded.config.guardrails, 'stack');
+  if (waiver) {
+    say(`stack check waived in the config: ${waiver.reason}`);
+    return;
+  }
+  const paths = inScopePaths(sliceMd);
+  if (paths.length === 0) {
+    fail('slice.md lists no paths under "## In scope"; name the paths this slice may change');
+  }
+  const stack = sliceStack(paths, loaded.config, worktree, loaded.dir);
+  if (stack.uncovered.length > 0) {
+    fail(
+      `this area has no recorded stack decision: ${stack.uncovered.join(', ')}. ` +
+        `Block the slice and ask for a decision record, mapped in guardrails.stack in ${loaded.file}`,
+    );
+  }
+  if (stack.problems.length > 0) {
+    fail(`the stack decision records for this slice are not ready: ${stack.problems.join('; ')}`);
+  }
+  if (stack.records.length > 0) {
+    say(`stack decisions for this slice (read them before you plan): ${stack.records.join(', ')}`);
+  }
 }
 
 // Lets the slice change one file the config guard refuses. Only the person runs this.

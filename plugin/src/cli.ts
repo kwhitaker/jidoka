@@ -4,6 +4,7 @@ import { check } from './commands/check.ts';
 import { abandon, done, prune, reference } from './commands/finish.ts';
 import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
 import { allow, block, moveBase, newSlice, note, start, step } from './commands/lifecycle.ts';
+import { doctor } from './commands/doctor.ts';
 import { hook } from './commands/hook.ts';
 import { serve } from './commands/serve.ts';
 import { red, test } from './commands/tests.ts';
@@ -36,6 +37,8 @@ All slices
   done <id> [--worktree] [--delete-evidence]   stop the server and archive the slice
   abandon <id>                turn the gate off and archive a slice that will not finish
   prune [--older-than <days>] [--yes]          list or delete old archives
+  doctor [--base <branch>] [--skip-machine]
+                              check this machine and this repo's guardrails; refuses on any MISS
   path <root|templates|skill> print where the plugin keeps these
   hook <kind> < event.json    the hook decision for one normalised event (for adapters)
 `;
@@ -64,6 +67,7 @@ const COMMANDS: Record<string, Command> = {
   find,
   path,
   hook,
+  doctor,
 };
 
 async function main(argv: string[]): Promise<number> {

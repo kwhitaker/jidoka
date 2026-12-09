@@ -3,6 +3,8 @@ import { basename, dirname, join } from 'node:path';
 import { configHome } from './paths.ts';
 import { isFile, readText } from './files.ts';
 import { gitOut, mainCheckout } from './git.ts';
+import { parseGuardrails, type Guardrails } from './guardrails.ts';
+import { ConfigError, isObject, optionalString, section, stringList, type Json } from './json.ts';
 import { NAME } from './name.ts';
 
 export type DataStep = {
@@ -43,7 +45,7 @@ export type Config = {
     login?: string[];
     [key: string]: unknown;
   };
-  guardrails: Record<string, unknown>;
+  guardrails: Guardrails;
   models: Record<string, unknown>;
 };
 
@@ -53,52 +55,14 @@ export type LoadedConfig = {
   file: string;
 };
 
+export { ConfigError };
+
 export const DEFAULT_GATE = 'default';
 export const CONFIG_DIR = `.${NAME}`;
 export const CONFIG_FILE = 'config.json';
 
 // A slice must not be able to change the gate that judges it.
-const ALWAYS_GUARDED = [`${CONFIG_DIR}/**`];
-
-export class ConfigError extends Error {}
-
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-
-function isObject(value: Json | undefined): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function stringList(value: Json | undefined, where: string, fallback: string[]): string[] {
-  if (value === undefined) {
-    return fallback;
-  }
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-    throw new ConfigError(`${where} must be a list of strings`);
-  }
-  return value as string[];
-}
-
-function optionalString(value: Json | undefined, where: string): string | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (typeof value !== 'string') {
-    throw new ConfigError(`${where} must be a string`);
-  }
-  return value;
-}
-
-function section(raw: JsonObject, key: string): JsonObject {
-  const value = raw[key];
-  if (value === undefined) {
-    return {};
-  }
-  if (!isObject(value)) {
-    throw new ConfigError(`${key} must be an object`);
-  }
-  return value;
-}
+export const ALWAYS_GUARDED = [`${CONFIG_DIR}/**`];
 
 function parseStep(value: Json, where: string): DataStep {
   if (!isObject(value)) {
@@ -202,10 +166,12 @@ export function parseConfig(text: string): Config {
     }
   }
   const testCommand = raw.testCommand === undefined ? undefined : stringList(raw.testCommand, 'testCommand', []);
+  const source = optionalString(paths.source, 'paths.source') ?? '.';
+  const specSuffix = stringList(paths.specSuffix, 'paths.specSuffix', ['.spec.ts', '.test.ts']);
   return {
     paths: {
-      source: optionalString(paths.source, 'paths.source') ?? '.',
-      specSuffix: stringList(paths.specSuffix, 'paths.specSuffix', ['.spec.ts', '.test.ts']),
+      source,
+      specSuffix,
       scope: stringList(paths.scope, 'paths.scope', []),
       guarded: [...ALWAYS_GUARDED, ...stringList(paths.guarded, 'paths.guarded', [])],
     },
@@ -229,7 +195,7 @@ export function parseConfig(text: string): Config {
       api: optionalString(app.api, 'app.api'),
       login: app.login === undefined ? undefined : stringList(app.login, 'app.login', []),
     },
-    guardrails: section(raw, 'guardrails'),
+    guardrails: parseGuardrails(raw.guardrails, { source, specSuffix }),
     models: section(raw, 'models'),
   };
 }

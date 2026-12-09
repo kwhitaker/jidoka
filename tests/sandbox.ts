@@ -75,8 +75,12 @@ export class Sandbox {
     this.configDir = join(configHome, 'jidoka', 'projects', 'main');
     write(
       join(this.configDir, 'config.json'),
-      JSON.stringify({ gate: { fake: 'fake.ts', 'fake-config': 'fake-config.ts', 'fake-report': 'fake-report.ts' } }),
+      JSON.stringify({
+        gate: { fake: 'fake.ts', 'fake-config': 'fake-config.ts', 'fake-report': 'fake-report.ts' },
+        guardrails: { stack: { '.': '@config/stack.md' } },
+      }),
     );
+    write(join(this.configDir, 'stack.md'), '# Stack decision: the whole repo\n');
     write(join(this.configDir, 'fake.ts'), FAKE_GATE);
     write(join(this.configDir, 'fake-config.ts'), CONFIG_GATE);
     write(join(this.configDir, 'fake-report.ts'), REPORT_GATE);
