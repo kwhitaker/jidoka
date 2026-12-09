@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createReadStream, statSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -6,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSpec } from './procs.ts';
+import { runLogin } from './login.ts';
 
 export type ServeOptions = {
   dir: string;
@@ -32,7 +31,6 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 const LOGIN_PATH = '/__slice/login';
-const LOGIN_TIMEOUT_MS = 60_000;
 
 function sendText(res: ServerResponse, status: number, message: string): void {
   res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
@@ -68,43 +66,6 @@ function serveFile(res: ServerResponse, file: string): void {
     } else {
       sendText(res, 503, 'The build is being replaced. Reload in a moment.');
     }
-  });
-}
-
-function runLogin(command: string[], role: string): Promise<Record<string, string>> {
-  return new Promise((resolvePromise, reject) => {
-    const spec = spawnSpec([...command, role]);
-    const child = spawn(spec.file, spec.args, {
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-      windowsVerbatimArguments: spec.windowsVerbatimArguments,
-      timeout: LOGIN_TIMEOUT_MS,
-    });
-    let output = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      output += chunk;
-    });
-    child.on('error', () => reject(new Error('the login command could not start')));
-    child.on('close', (code) => {
-      if (code !== 0) {
-        reject(new Error(`the login command exited with code ${code}`));
-        return;
-      }
-      try {
-        const parsed: unknown = JSON.parse(output);
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-          throw new Error('not an object');
-        }
-        const values: Record<string, string> = {};
-        for (const [key, value] of Object.entries(parsed)) {
-          if (typeof value === 'string') values[key] = value;
-        }
-        resolvePromise(values);
-      } catch {
-        reject(new Error('the login command did not print a JSON object'));
-      }
-    });
   });
 }
 
@@ -149,7 +110,7 @@ async function handleLogin(
     return;
   }
   try {
-    const values = await runLogin(command, role);
+    const values = await runLogin(command, role, process.cwd());
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(loginPage(values, next));
   } catch (error) {

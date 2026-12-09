@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
-import { removeDir, SRC, tempDir, write } from './helpers.ts';
+import { fakeCommand, removeDir, SRC, tempDir, withPath, write } from './helpers.ts';
 
 describe('find browser', () => {
   let root: string;
@@ -60,5 +60,30 @@ describe('find browser', () => {
 
   it('nothing is printed without a browser', () => {
     assert.equal(find(), '');
+  });
+});
+
+describe('browser server start', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = tempDir();
+  });
+  afterEach(() => removeDir(root));
+
+  it('creates the login state file and passes it to the browser server', () => {
+    const bin = join(root, 'bin');
+    const home = join(root, 'state');
+    fakeCommand(bin, 'npx', "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.ARGS_OUT, JSON.stringify(process.argv.slice(2)));\n");
+    const run = spawnSync(process.execPath, [join(SRC, 'browser.ts')], {
+      encoding: 'utf8',
+      env: { ...withPath(bin), JIDOKA_HOME: home, JIDOKA_CHROMIUM: join(root, 'chrome'), ARGS_OUT: join(root, 'args.json') },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const args: string[] = JSON.parse(readFileSync(join(root, 'args.json'), 'utf8'));
+    const statePath = join(home, 'browser-state.json');
+    assert.equal(args[args.indexOf('--storage-state') + 1], statePath);
+    assert.ok(args.includes('--isolated'));
+    assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { cookies: [], origins: [] });
   });
 });

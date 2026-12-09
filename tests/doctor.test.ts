@@ -10,6 +10,8 @@ import { GIT_IDENTITY, SRC, fakeCommand, git, removeDir, tempDir, withPath, writ
 const CLI = join(SRC, 'cli.ts');
 const PASS = [process.execPath, '-e', 'process.exit(0)'];
 const FAIL = [process.execPath, '-e', "console.log('boom'); process.exit(3)"];
+const LOGIN_OK = [process.execPath, '-e', "console.log(JSON.stringify({ auth_token: 'secret-' + 'token' }))"];
+const LOGIN_DOWN = [process.execPath, '-e', "console.error('the API did not answer'); process.exit(3)"];
 const WRITE_MARKER = [process.execPath, '-e', "require('fs').writeFileSync('ran.txt', 'ran'); process.exit(1)"];
 
 type Row = { status: string; what: string; detail: string[] };
@@ -673,20 +675,36 @@ describe('doctor: login', () => {
     assertNoMiss(run);
   });
 
-  it('passes when the login command exits 0', () => {
-    project.config({ app: { login: PASS } });
+  it('passes when the login command prints a JSON object of strings, and never shows it', () => {
+    project.config({ app: { login: LOGIN_OK } });
     const run = project.readiness();
-    assertRow(run, 'login', 'ok');
+    assert.match(assertRow(run, 'login', 'ok').what, /1 values/);
+    assert.doesNotMatch(run.out, /secret-token/);
     assertNoMiss(run);
   });
 
-  it('misses with the output tail when the login command fails', () => {
-    project.config({ app: { login: FAIL } });
+  it('misses when the login command exits 0 without a JSON object', () => {
+    project.config({ app: { login: PASS } });
     const run = project.readiness();
-    const detail = detailOf(assertRow(run, 'login', 'MISS'));
-    assert.match(detail, /exited 3/);
-    assert.match(detail, /boom/);
+    assert.match(detailOf(assertRow(run, 'login', 'MISS')), /JSON object/);
     assert.equal(run.status, 1);
+  });
+
+  it('notes a login that fails, since the API may not run during doctor', () => {
+    project.config({ app: { login: LOGIN_DOWN } });
+    const run = project.readiness();
+    const found = assertRow(run, 'login', 'note');
+    assert.match(found.what, /could not log in now/);
+    const detail = detailOf(found);
+    assert.match(detail, /exited 3/);
+    assert.match(detail, /the API did not answer/);
+    assertNoMiss(run);
+  });
+
+  it('misses when the login command cannot start', () => {
+    project.config({ app: { login: [join(project.repo, 'no-such-login')] } });
+    const run = project.readiness();
+    assert.match(detailOf(assertRow(run, 'login', 'MISS')), /could not start/);
   });
 
   it('waives a failing login and does not run it', () => {

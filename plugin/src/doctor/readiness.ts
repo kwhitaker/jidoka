@@ -18,6 +18,7 @@ import {
   type RulePointer,
   type WaivableItem,
 } from '../guardrails.ts';
+import { loginValues } from '../login.ts';
 import { NAME } from '../name.ts';
 import { spawnSpec } from '../procs.ts';
 import { miss, note, ok, type Emit, type Row } from './rows.ts';
@@ -196,14 +197,40 @@ function guardedRow(context: Readiness): Row {
   return miss('paths that always block', `paths.guarded lists none. The usual set: ${USUAL_GUARDED}`);
 }
 
+// The login command often needs the app's API, which may not run while doctor does. A run that
+// fails is a note. A command that cannot start, or that succeeds without a JSON object of strings,
+// is a MISS. Its output is never shown: it holds a token.
 function loginRow(context: Readiness): Row {
   const login = context.config.app.login;
   if (!login) {
     return { status: 'n/a', what: 'login: the config has no app.login, so a slice has no in-app login' };
   }
   const what = `login: ${login.join(' ')}`;
-  const result = run(login, context.repo);
-  return result.status === 0 ? ok(what) : miss(what, `It exited ${result.status}. Its last output:`, ...tail(result.output));
+  const spec = spawnSpec(login);
+  const result = spawnSync(spec.file, spec.args, {
+    cwd: context.repo,
+    encoding: 'utf8',
+    timeout: 60_000,
+    windowsHide: true,
+    windowsVerbatimArguments: spec.windowsVerbatimArguments,
+  });
+  if (result.error) {
+    return miss(what, `It could not start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    const first = (result.stderr ?? '').split('\n').find((line) => line.trim() !== '')?.slice(0, 200);
+    return note(
+      `${what} (could not log in now)`,
+      `It exited ${result.status}${first ? `: ${first}` : ''}`,
+      `If the app or its API is not running, this is expected. ${NAME} login runs it again at the in-app check.`,
+    );
+  }
+  try {
+    const keys = Object.keys(loginValues(result.stdout ?? '')).length;
+    return ok(`${what} (${keys} values)`);
+  } catch (error) {
+    return miss(what, `${error instanceof Error ? error.message : 'it printed no JSON object'}. It must print one JSON object of strings.`);
+  }
 }
 
 function optionalRuleRow(context: Readiness, item: 'decisionRecords' | 'enforcement', label: string): Row {

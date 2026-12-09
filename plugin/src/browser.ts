@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { browserStateFile, ensureBrowserState } from './login.ts';
 import { envValue } from './name.ts';
 import { stateHome } from './paths.ts';
 import { spawnSpec } from './procs.ts';
@@ -81,9 +82,13 @@ function startServer(): void {
   const home = stateHome();
   mkdirSync(home, { recursive: true });
   const browser = findBrowser();
+  const loginState = browserStateFile(home);
+  ensureBrowserState(loginState);
   const args = [
     '--isolated',
     '--headless',
+    '--storage-state',
+    loginState,
     '--ignore-https-errors',
     '--output-dir',
     join(home, 'browser-output'),

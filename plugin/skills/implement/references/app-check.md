@@ -24,9 +24,17 @@ Use `app.server`.
 
 ## Log in
 
-When `app.login` is set, the serve command's login route or the login command gives the session. Use the lowest role that reaches the screen.
+When `app.login` is set, log in with `jidoka login`. It works with both values of `app.server`.
 
-Never print, return or store a token or a password. This covers the transcript, the report and the evidence.
+1. Run `cd <worktree> && jidoka login <role>`. Use the lowest role that reaches the screen. With `gate-build`, add `--url http://localhost:<port>` for the port that `jidoka serve` uses.
+2. Close the browser with the `browser_close` tool. The browser reads the login only when it opens a new context.
+3. Open the page.
+
+To change the role, do the three steps again. To check a screen as a person who is not logged in, run `jidoka login --clear`, then close the browser.
+
+If `jidoka login` fails because the app or its API does not answer, block as you would for a dev server that does not answer.
+
+Never print, return or store a token or a password. This covers the transcript, the report and the evidence. `jidoka login` writes the values only where the browser reads them. Never read that file, and never set a token in the page with a browser tool.
 
 When `app.login` is not set:
 

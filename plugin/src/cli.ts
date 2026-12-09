@@ -8,6 +8,7 @@ import { doctor } from './commands/doctor.ts';
 import { guardrails } from './commands/guardrails.ts';
 import { hook } from './commands/hook.ts';
 import { install } from './commands/install.ts';
+import { login } from './commands/login.ts';
 import { config, rules } from './commands/project.ts';
 import { serve } from './commands/serve.ts';
 import { red, test } from './commands/tests.ts';
@@ -27,6 +28,8 @@ One slice (run inside its worktree)
   base <branch>               move the slice's commits onto a new base and record it
   allow <file>                (the person only) let the slice change a file the gate guards
   serve <port> [api origin]   serve the gate's build on a port
+  login [role] [--url <origin>] [--clear]
+                              run app.login and give its values to the browser for the app's origin
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
   evidence [--open]           write the evidence page and print its file URL
   evidence --auto-open        the same, and open it only if ${NAME.toUpperCase()}_OPEN_EVIDENCE=1
@@ -64,6 +67,7 @@ const COMMANDS: Record<string, Command> = {
   test,
   check,
   serve,
+  login,
   ref: reference,
   evidence,
   status,
