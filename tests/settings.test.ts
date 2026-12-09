@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 import { ConfigError, parseConfig } from '../plugin/src/config.ts';
 import { loadSettings, resolvedSkills, resolvedTiers, setSkill, type Settings } from '../plugin/src/settings.ts';
@@ -200,7 +201,10 @@ describe('jidoka config and jidoka rules', () => {
     const run = cli('rules', '--for', 'src/ui/x.ts', 'src/api/y.ts');
     assert.equal(run.status, 0, run.stderr);
     const lines = run.stdout.trim().split(/\r?\n/);
-    assert.ok(lines.includes(`priorArt\t${join(repo, 'docs', 'pa.md')}`), run.stdout);
+    const priorArt = lines.find((line) => line.startsWith('priorArt\t'))?.split('\t')[1] ?? '';
+    // git prints the real path of the repo; on macOS the temp folder /var is /private/var.
+    assert.equal(realpathSync.native(dirname(dirname(priorArt))), realpathSync.native(repo), run.stdout);
+    assert.equal(relative(dirname(dirname(priorArt)), priorArt), join('docs', 'pa.md'));
     assert.ok(lines.includes(`stack src/ui\t${join(configDir, 'stack-ui.md')}`), run.stdout);
     assert.ok(lines.includes('no stack record\tsrc/api/y.ts'), run.stdout);
   });
