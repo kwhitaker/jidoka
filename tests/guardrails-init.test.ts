@@ -207,6 +207,34 @@ describe('guardrails init', () => {
     assert.equal(box.config().guardrails.suppressions, 'eslint-design-system-suppressions.json');
   });
 
+  it('asks whether the app needs a login, and how to switch the capture variants', () => {
+    box.commit();
+    const choices = choiceLines(box.init().stdout).join('\n');
+    assert.match(choices, /needs a login/);
+    assert.match(choices, /app\.login/);
+    assert.match(choices, /never in the repo/);
+    assert.match(choices, /app\.captures/);
+    assert.match(choices, /app\.howTo/);
+  });
+
+  it('names the variants of app.captures and drops the login choice when app.login is set', () => {
+    write(
+      join(box.userDir, 'config.json'),
+      JSON.stringify({ app: { login: ['login.mjs'], captures: [{ theme: 'dark', locale: 'en' }, { theme: 'light' }] } }),
+    );
+    box.commit();
+    const choices = choiceLines(box.init().stdout).join('\n');
+    assert.doesNotMatch(choices, /needs a login/);
+    assert.match(choices, /app\.howTo how to switch each capture variant \(theme, locale\)/);
+  });
+
+  it('asks nothing about the app when app.login and app.howTo are set', () => {
+    write(join(box.userDir, 'config.json'), JSON.stringify({ app: { login: ['login.mjs'], howTo: 'Settings, Theme.' } }));
+    box.commit();
+    const choices = choiceLines(box.init().stdout).join('\n');
+    assert.doesNotMatch(choices, /app\.login|app\.howTo/);
+  });
+
   it('keeps an existing config key and an existing draft file', () => {
     box.commit();
     write(

@@ -167,6 +167,37 @@ function planGate(plan: Plan, found: Survey): void {
   plan.choices.push('Review the drafted gate: its steps run on every check of a slice.');
 }
 
+function variantKeys(captures: Json | undefined): string[] {
+  if (!Array.isArray(captures)) return [];
+  const keys = new Set<string>();
+  for (const entry of captures) {
+    if (typeof entry === 'object' && entry !== null && !Array.isArray(entry)) {
+      for (const key of Object.keys(entry)) keys.add(key);
+    }
+  }
+  return [...keys];
+}
+
+// The in-app check asks two things no file in the repo answers: how a slice logs in, and how it
+// switches each capture variant. Init lists both, so the person answers before the first slice.
+function planApp(plan: Plan): void {
+  const app = object(plan.config, 'app');
+  if (app.login === undefined) {
+    plan.choices.push(
+      'Decide whether checking the app needs a login. If it does, set app.login to a command that prints the login state as one JSON object of strings ' +
+        '(the stored values the app reads, such as a token). It logs in a test account, never your own. Keep the script and its credentials in the user config folder, never in the repo. ' +
+        'If no screen needs a login, leave app.login unset.',
+    );
+  }
+  if (app.howTo !== undefined) return;
+  const keys = variantKeys(app.captures);
+  if (keys.length > 0) {
+    plan.choices.push(`Say in app.howTo how to switch each capture variant (${keys.join(', ')}): a settings control, a URL parameter or a stored preference.`);
+  } else {
+    plan.choices.push('List the variants each screen capture needs in app.captures, such as { "theme": "dark", "locale": "en" }, and say in app.howTo how to switch each one.');
+  }
+}
+
 function readConfig(file: string): JsonObject {
   if (!isFile(file)) return {};
   const parsed = JSON.parse(readText(file)) as Json;
@@ -190,6 +221,7 @@ export function guardrailsInit(repo: string, options: { inRepo: boolean }): Init
   planSuppressions(plan, found, rules);
   planGuarded(plan, found);
   planGate(plan, found);
+  planApp(plan);
   const warnings = configCandidates(repo)
     .filter((candidate) => candidate !== configFile && isFile(candidate))
     .map((candidate) => `${candidate} exists and is read first, so the config written here does not apply until it is moved or removed.`);

@@ -197,6 +197,15 @@ describe('jidoka config and jidoka rules', () => {
     assert.equal(view.skills.extraReview, 'repo:review');
   });
 
+  it('config names the user config folder, also when the config is in the repo', () => {
+    write(join(repo, '.jidoka', 'config.json'), JSON.stringify(MINIMAL));
+    const run = cli('config');
+    assert.equal(run.status, 0, run.stderr);
+    const view = JSON.parse(run.stdout) as { userConfigDir: string; configFile: string };
+    assert.equal(view.userConfigDir, configDir);
+    assert.match(view.configFile, /\.jidoka/);
+  });
+
   it('config merges the model tiers of the settings and the repo config', () => {
     write(join(root, 'config', 'jidoka', 'settings.json'), JSON.stringify({ models: { 'claude-code': { fast: 'haiku', strong: 'opus' } } }));
     writeConfig({ models: { 'claude-code': { fast: 'sonnet' } } });

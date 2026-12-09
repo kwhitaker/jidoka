@@ -2,10 +2,11 @@
 // same for every repo and tool.
 import { join } from 'node:path';
 
-import { ConfigError, loadConfig, type LoadedConfig, type Models } from '../config.ts';
+import { ConfigError, loadConfig, repoName, type LoadedConfig, type Models } from '../config.ts';
 import { topLevel } from '../git.ts';
 import { GENERIC, GENERIC_RULES, GUARDRAILS_DIR, recordsFor, resolvePointer, type RulePointer } from '../guardrails.ts';
 import { NAME } from '../name.ts';
+import { configHome } from '../paths.ts';
 import { loadSettings, resolvedSkills, resolvedTiers, type Settings } from '../settings.ts';
 import { fail, say } from './common.ts';
 
@@ -99,11 +100,13 @@ export function config(args: string[]): void {
   if (args.length > 0) {
     fail(`usage: ${NAME} config`);
   }
-  const { project } = loaded();
+  const { repo, project } = loaded();
   const user = settings();
   const { config: c } = project;
   const view = {
     configFile: project.file,
+    // Where a slice keeps what must stay out of the repo, such as a login script.
+    userConfigDir: join(configHome(), 'projects', repoName(repo)),
     tracker: c.tracker,
     commits: c.commits,
     workspace: c.workspace,

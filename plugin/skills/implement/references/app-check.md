@@ -38,6 +38,7 @@ Never print, return or store a token or a password. This covers the transcript, 
 
 When `app.login` is not set:
 
+- The plan at step 5 should already have proposed a login script (see `SKILL.md`, step 5). If it did not, and a screen needs a login, run `jidoka block` and ask.
 - Check only the screens that need no login.
 - For a criterion behind a login, write "by hand: <role>" if the plan chose that.
 - Otherwise run `jidoka block` and ask how to log in.

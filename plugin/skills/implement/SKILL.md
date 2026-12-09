@@ -61,7 +61,7 @@ Run `jidoka note "<the same line>"` too, so the status line shows it.
 
 Run `jidoka step <n>` at the start of each step from 5 on, and again when you go back to an earlier step (for example to 8, to fix a review finding). Each time the kind of work changes to the work of an earlier step, run `jidoka step` for that step first. The status line shows only the step you last recorded. `jidoka new` records step 4.
 
-**1. Read the issue.** Read the issue, its comments, and the issues that block it, as `tracker.kind` says. Judge the fit with `references/fit.md`. It gives the verdict lines. On a poor fit, or an issue that is not ready, print the verdict line and stop. On weak requirements: if `skills.requirements` names a skill, suggest that the person run it on the issue. Otherwise offer the built-in pass. Ask the person the questions that would make each criterion checkable, one at a time. Draft criteria from the answers. Stop until the person answers. Done when you read the issue, its comments and its blockers, and printed the fit verdict.
+**1. Read the issue.** Read the issue, its comments, and the issues that block it, as `tracker.kind` says. Judge the fit with `references/fit.md`. It gives the verdict lines. On a poor fit, or an issue that is not ready, print the verdict line and stop. On weak requirements: if `skills.requirements` names a skill, suggest that the person run it on the issue. Otherwise offer the built-in pass. Ask the person the questions that would make each criterion checkable, one at a time. Draft criteria from the answers. Stop until the person answers. When a criterion needs a screen behind a login and `app.login` is not set in `jidoka config`, look for what the repo already has to log in a test account: seed users, fixture routes, a dev login route, or test accounts its docs name. Do not write anything yet. Done when you read the issue, its comments and its blockers, and printed the fit verdict.
 
 **2. Choose the base.** Use the base the person named. Otherwise find the PR of each blocking issue.
 - All merged, or no blockers: the base is the default branch (`origin/HEAD`).
@@ -85,9 +85,16 @@ Done when `slice.md` has no `{{` placeholder and each criterion has a source and
 - the criteria in commit groups, in commit order, with each criterion in exactly one group;
 - a PR split beside it when the plan passes about 400 changed lines, whatever the PR policy;
 - for each mechanism the change needs, its source under the prior-art rule;
-- each criterion that needs data or a role the in-app login does not have (`references/fit.md` says how to choose).
+- each criterion that needs data or a role the in-app login does not have (`references/fit.md` says how to choose);
+- when step 1 found that a login is needed and `app.login` is not set, one login proposal. The proposal says:
+  - what the script does, step by step (for example: it calls the dev login route and prints the token as JSON);
+  - which account it uses: a seed or test account, never the person's own;
+  - where the credentials live: a file beside the script, never in the repo, never in the transcript;
+  - that the script lives in `userConfigDir` from `jidoka config`, never in the repo.
 
 Done when the person said yes to the plan, or changed it and said yes to the change. An answer to a question in the plan is not a yes. If the person answered only questions, show the plan with the answers in it and ask again.
+
+After the person says yes to the login proposal, write the script and set `app.login` in the config file (`configFile` in `jidoka config`) before step 6. Never use the person's own credentials. The config changed after `jidoka new`, so ask the person to run `jidoka allow --config` in the worktree. They can type `! cd <worktree> && jidoka allow --config`. Then run `cd <worktree> && jidoka login` once to check the script. Do not print its output. If the person says no, the plan marks those criteria "by hand: <role>".
 
 **6. Start.** Run `cd <worktree> && jidoka start --session <id>`. Done when it says the gate is on.
 

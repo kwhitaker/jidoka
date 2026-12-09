@@ -675,6 +675,16 @@ describe('doctor: login', () => {
     assertNoMiss(run);
   });
 
+  it('notes a missing app.login when the config has an in-app check', () => {
+    for (const app of [{ url: 'http://localhost:5173' }, { captures: [{ theme: 'dark' }] }]) {
+      project.config({ app });
+      const run = project.readiness();
+      const found = assertRow(run, 'login', 'note');
+      assert.match(found.what, /in-app check/);
+      assertNoMiss(run);
+    }
+  });
+
   it('passes when the login command prints a JSON object of strings, and never shows it', () => {
     project.config({ app: { login: LOGIN_OK } });
     const run = project.readiness();

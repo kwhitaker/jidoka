@@ -203,7 +203,15 @@ function guardedRow(context: Readiness): Row {
 function loginRow(context: Readiness): Row {
   const login = context.config.app.login;
   if (!login) {
-    return { status: 'n/a', what: 'login: the config has no app.login, so a slice has no in-app login' };
+    const { url, captures } = context.config.app;
+    if (url === undefined && captures.length === 0) {
+      return { status: 'n/a', what: 'login: the config has no app.login, so a slice has no in-app login' };
+    }
+    return note(
+      'login: the config has an in-app check (app.url or app.captures) and no app.login',
+      'A slice can check only the screens that need no login. If a screen needs one, set app.login to a command',
+      'that prints the login state for a test account. At step 1, a slice that needs a login proposes such a script in its plan.',
+    );
   }
   const what = `login: ${login.join(' ')}`;
   const spec = spawnSpec(login);
