@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+import { FREEZE_FILE } from './config-hash.ts';
 import { activeDir } from './paths.ts';
 import {
   appendLine,
@@ -163,7 +164,7 @@ export function codeFingerprint(worktree: string, dir: string): string {
     gitOut(worktree, ['rev-parse', 'HEAD']),
     git(worktree, ['diff', 'HEAD']).stdout,
     untrackedFiles(worktree).join('\n'),
-    ...['slice.md', 'tdd.log', 'allowed-config'].map((name) => readMaybe(file(dir, name))),
+    ...['slice.md', 'tdd.log', 'allowed-config', FREEZE_FILE].map((name) => readMaybe(file(dir, name))),
   ];
   return sha256(parts.join('\n'));
 }

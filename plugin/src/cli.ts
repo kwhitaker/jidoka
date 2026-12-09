@@ -27,6 +27,7 @@ One slice (run inside its worktree)
   block "<what you need>"     turn the gate off and record why
   base <branch>               move the slice's commits onto a new base and record it
   allow <file>                (the person only) let the slice change a file the gate guards
+  allow --config              (the person only) accept the config, gate and guardrail files as they are now
   serve <port> [api origin]   serve the gate's build on a port
   login [role] [--url <origin>] [--clear]
                               run app.login and give its values to the browser for the app's origin
@@ -44,7 +45,8 @@ All slices
   abandon <id>                turn the gate off and archive a slice that will not finish
   prune [--older-than <days>] [--yes]          list or delete old archives
   doctor [--base <branch>] [--skip-machine]
-                              check this machine and this repo's guardrails; refuses on any MISS
+                              check this machine and this repo's guardrails; refuses on any MISS.
+                              new and start need its ready record
   guardrails init [--repo]    draft the missing guardrails in the user config folder (or .jidoka/)
   rules [--for <path>...]     the guardrail files a slice loads here, one per line
   config                      the resolved project config and user settings, as JSON

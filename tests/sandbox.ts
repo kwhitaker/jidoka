@@ -1,6 +1,10 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { configHash, writeFreeze } from '../plugin/src/config-hash.ts';
+import { parseConfig } from '../plugin/src/config.ts';
+import { VERSION } from '../plugin/src/version.ts';
 import { GIT_IDENTITY, SRC, git, read, removeDir, tempDir, write } from './helpers.ts';
 
 const CLI = join(SRC, 'cli.ts');
@@ -48,6 +52,13 @@ function result(run: SpawnSyncReturns<string>): Result {
 // config folders.
 export class Sandbox {
   static readonly SESSION = 's1';
+  // The guardrails a slice needs before it may start, all filled.
+  static readonly GUARDRAILS = {
+    testing: 'generic',
+    priorArt: 'generic',
+    testFacts: '@config/test-facts.md',
+    stack: { '.': '@config/stack.md' },
+  };
   readonly root: string;
   readonly main: string;
   readonly worktree: string;
@@ -76,11 +87,13 @@ export class Sandbox {
     write(
       join(this.configDir, 'config.json'),
       JSON.stringify({
+        paths: { guarded: ['package.json'] },
         gate: { fake: 'fake.ts', 'fake-config': 'fake-config.ts', 'fake-report': 'fake-report.ts' },
-        guardrails: { stack: { '.': '@config/stack.md' } },
+        guardrails: Sandbox.GUARDRAILS,
       }),
     );
     write(join(this.configDir, 'stack.md'), '# Stack decision: the whole repo\n');
+    write(join(this.configDir, 'test-facts.md'), '# Test facts\n');
     write(join(this.configDir, 'fake.ts'), FAKE_GATE);
     write(join(this.configDir, 'fake-config.ts'), CONFIG_GATE);
     write(join(this.configDir, 'fake-report.ts'), REPORT_GATE);
@@ -94,6 +107,23 @@ export class Sandbox {
       JIDOKA_OPEN_EVIDENCE: '',
       JIDOKA_LOCK_NOWAIT: '',
     };
+    this.acceptConfig();
+  }
+
+  // What a ready doctor run and the person's 'allow --config' record: the hash of the config as it
+  // is now. Writes the slice's own copy too when a slice exists.
+  acceptConfig(): void {
+    const file = join(this.configDir, 'config.json');
+    const hash = configHash({ config: parseConfig(read(file)), dir: this.configDir, file });
+    const record = { ...hash, version: VERSION, ready: true, machine: true, checkout: this.main, time: '', waivers: [] };
+    write(join(this.home, 'doctor', 'main.json'), `${JSON.stringify(record)}\n`);
+    if (existsSync(this.sliceDir())) {
+      writeFreeze(this.sliceDir(), hash);
+    }
+  }
+
+  doctorRecord(): string {
+    return join(this.home, 'doctor', 'main.json');
   }
 
   private commitAll(message: string): void {

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { configHash, freezeProblem } from '../config-hash.ts';
 import { DEFAULT_GATE, loadConfig, type DataStep, type GateSpec } from '../config.ts';
 import { isoNow, readLine } from '../files.ts';
 import { git, gitLines } from '../git.ts';
@@ -113,9 +114,11 @@ async function runStep(step: Step): Promise<boolean> {
   return result.passed;
 }
 
-function failSetup(name: string, message: string): number {
+function failSetup(name: string, ...message: string[]): number {
   say(`== ${name}`);
-  say(message);
+  for (const line of message) {
+    say(line);
+  }
   say(`FAIL ${name} (0s)`);
   return 1;
 }
@@ -138,6 +141,11 @@ async function main(argv: string[]): Promise<number> {
     loaded = loadConfig(worktree);
   } catch (error) {
     return failSetup('load the config', (error as Error).message);
+  }
+  // The gate runs only on the config the slice started with, or the one the person allowed since.
+  const frozen = freezeProblem(dir, configHash(loaded));
+  if (frozen.length > 0) {
+    return failSetup('config unchanged since start', ...frozen);
   }
   const slice: GateSlice = {
     id: sliceId(dir),

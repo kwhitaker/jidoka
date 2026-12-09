@@ -12,7 +12,7 @@ A slice is one issue, on one named branch, in its own workspace. A turn-end hook
 ## What this needs
 
 - **A checkout of the repo.** Start in the main checkout or in any worktree of it.
-- **A passing `jidoka doctor`.** Run it first. If it prints a `MISS`, show its output to the person and stop. The person fixes the machine. You do not.
+- **A passing `jidoka doctor`.** Run it first. If it prints a `MISS`, show its output to the person and stop. The person fixes the machine. You do not. `jidoka new` and `jidoka start` refuse until `doctor` has a ready record for the config as it is now.
 - **Access to the tracker.** Run `jidoka config` and read `tracker.kind`. For `github`, read with `gh issue view <n> --comments`. For `linear`, use the person's Linear connector if the session has one. Otherwise, and for `none`, ask the person to paste the issue and its comments.
 - **The adapter line.** When the skill starts, the tool adapter adds one line that begins `jidoka:`. It gives the session id, the support level, and how to set a model tier for a subagent. Without that line, pass `--session hook` to `jidoka new` and `jidoka start`, report support level 0, and run every subagent on the session's own model.
 
@@ -182,6 +182,7 @@ A blocked slice with a clear question is a good outcome. A pass reached by weake
 - the suppression baseline does not grow;
 - no added comment names an issue, a PR or a review, holds dead code, or draws a divider;
 - no guarded path changed;
+- the config, the gate module and the guardrail files outside the repo are the same as when the slice started. Never change them. `jidoka allow` is the person's command, in both its forms;
 - the report is complete.
 
 One gate or test run is active at a time across all slices, so a gate may wait in a queue.

@@ -20,6 +20,9 @@ export async function doctor(args: string[]): Promise<number> {
     }
   }
   say('');
+  if (result.record) {
+    say(`record: ${result.record}`);
+  }
   if (!result.ready) {
     say(`doctor: not ready. Fix each MISS above, or waive it in the config with a reason, then run '${NAME} doctor' again`);
     return 1;

@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ConfigError, DEFAULT_GATE, loadConfig } from '../config.ts';
+import { configHash, freezeProblem, readFreeze, writeFreeze } from '../config-hash.ts';
+import { DEFAULT_GATE, type LoadedConfig } from '../config.ts';
 import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
@@ -25,6 +26,7 @@ import {
 } from '../slice.ts';
 import { fail, neededSlice, parseOptions, say, warnUnregistered } from './common.ts';
 import { writePruneHint } from './finish.ts';
+import { allowConfig, configFor, requireDoctorRecord, requireFileRows } from './freeze.ts';
 
 function checkSessionValue(session: string): void {
   if (session.includes('${') || session.includes('$(') || session.trim() === '') {
@@ -80,15 +82,7 @@ export function newSlice(args: string[]): void {
   if (!worktree) {
     fail(`${values.get('--worktree') ?? process.cwd()} is not a git worktree`);
   }
-  let loaded;
-  try {
-    loaded = loadConfig(worktree);
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      fail(error.message);
-    }
-    throw error;
-  }
+  const loaded = configFor(worktree);
   const gate = values.get('--gate') ?? DEFAULT_GATE;
   if (!loaded.config.gates[gate]) {
     fail(`the config has no gate named '${gate}'. Gates: ${Object.keys(loaded.config.gates).join(', ')}`);
@@ -103,6 +97,9 @@ export function newSlice(args: string[]): void {
   if (findSlice(worktree)) {
     fail(`a slice is already registered for ${worktree}`);
   }
+  const hash = configHash(loaded);
+  requireDoctorRecord(worktree, hash);
+  requireFileRows(worktree, loaded);
   const dir = join(activeDir(), id);
   if (exists(dir)) {
     fail(`${dir} already exists`);
@@ -115,6 +112,7 @@ export function newSlice(args: string[]): void {
   const slug = repoSlug(worktree);
   writeText(file(dir, 'repo'), slug ? `${slug}\n` : '');
   writeText(file(dir, 'started'), `${epoch()}\n`);
+  writeFreeze(dir, hash);
   register(dir, worktree, session);
   writeText(file(dir, 'state'), 'planning\n');
   const stepName = STEP_NAMES[FIRST_SLICE_STEP] ?? '';
@@ -148,23 +146,33 @@ export function start(args: string[]): void {
   if (sliceMd.includes('{{')) {
     fail('slice.md still has unfilled {{placeholders}}');
   }
-  checkStack(dir, sliceMd);
+  const worktree = readLine(file(dir, 'worktree'));
+  const loaded = configFor(worktree);
+  checkFreeze(dir, worktree, loaded);
+  checkStack(worktree, loaded, sliceMd);
+  requireFileRows(worktree, loaded);
   setState(dir, 'running');
   say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
 }
 
-// A slice into an area with no recorded stack decision stops before the gate turns on.
-function checkStack(dir: string, sliceMd: string): void {
-  const worktree = readLine(file(dir, 'worktree'));
-  let loaded;
-  try {
-    loaded = loadConfig(worktree);
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      fail(error.message);
-    }
-    throw error;
+// The slice compares with its own record of the config, which only the person changes. A slice
+// from before that record compares with the doctor record and keeps it.
+function checkFreeze(dir: string, worktree: string, loaded: LoadedConfig): void {
+  const current = configHash(loaded);
+  if (!readFreeze(dir)) {
+    requireDoctorRecord(worktree, current);
+    writeFreeze(dir, current);
+    return;
   }
+  requireDoctorRecord(worktree, current, { hash: false });
+  const problem = freezeProblem(dir, current);
+  if (problem.length > 0) {
+    fail(problem.join('\n'));
+  }
+}
+
+// A slice into an area with no recorded stack decision stops before the gate turns on.
+function checkStack(worktree: string, loaded: LoadedConfig, sliceMd: string): void {
   const waiver = waiverFor(loaded.config.guardrails, 'stack');
   if (waiver) {
     say(`stack check waived in the config: ${waiver.reason}`);
@@ -189,11 +197,16 @@ function checkStack(dir: string, sliceMd: string): void {
   }
 }
 
-// Lets the slice change one file the config guard refuses. Only the person runs this.
+// Lets the slice change one file the config guard refuses, or accepts a changed config. Only the
+// person runs this.
 export function allow(args: string[]): void {
+  if (args.length === 1 && args[0] === '--config') {
+    allowConfig();
+    return;
+  }
   const dir = neededSlice();
-  if (args.length !== 1 || !args[0]) {
-    fail(`usage: ${NAME} allow <path from the worktree root>`);
+  if (args.length !== 1 || !args[0] || args[0].startsWith('--')) {
+    fail(`usage: ${NAME} allow <path from the worktree root> | ${NAME} allow --config`);
   }
   const path = args[0].replaceAll('\\', '/');
   const allowed = file(dir, 'allowed-config');

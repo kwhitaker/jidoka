@@ -23,9 +23,11 @@ describe('start checks the stack decision records', () => {
     return join(box.configDir, 'config.json');
   }
 
+  // The person changes the config and accepts it, so only the stack check decides.
   function configure(guardrails: Guardrails): void {
-    const current = JSON.parse(read(configFile())) as { gate: unknown };
-    write(configFile(), JSON.stringify({ gate: current.gate, guardrails }));
+    const current = JSON.parse(read(configFile())) as { gate: unknown; paths: unknown };
+    write(configFile(), JSON.stringify({ paths: current.paths, gate: current.gate, guardrails: { ...Sandbox.GUARDRAILS, ...guardrails } }));
+    box.acceptConfig();
   }
 
   function scope(body: string): void {
@@ -86,6 +88,7 @@ describe('start checks the stack decision records', () => {
   });
 
   it('exempts a spec file even when nothing is mapped for its folder', () => {
+    record('client.md');
     configure({ stack: { 'client/': '@config/client.md' } });
     scope('- `e2e/board.spec.ts`');
     const result = box.jidoka(['start']);

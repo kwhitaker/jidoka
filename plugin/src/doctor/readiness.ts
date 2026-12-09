@@ -241,24 +241,40 @@ function optionalRuleRow(context: Readiness, item: 'decisionRecords' | 'enforcem
   return pointerRow(context, label, pointer);
 }
 
-export function readinessChecks(context: Readiness): void {
-  const { emit } = context;
-  const { guardrails } = context.config;
-  commandRows(context);
-  const rows: [WaivableItem, string, () => Row][] = [
-    ['suppressions', 'suppressions', () => suppressionRow(context)],
+function emitRows(context: Readiness, rows: [WaivableItem, string, () => Row][]): void {
+  for (const [item, label, check] of rows) {
+    if (!waived(item, label, context.config.guardrails, context.emit)) {
+      context.emit(check());
+    }
+  }
+}
+
+function fileRows(context: Readiness): void {
+  emitRows(context, [
     ['testing', 'testing rules', () => ruleRow(context, 'testing', 'testing rules')],
     ['testFacts', 'test facts', () => testFactsRow(context)],
     ['priorArt', 'prior-art rule', () => ruleRow(context, 'priorArt', 'prior-art rule')],
     ['stack', 'stack decisions', () => stackRow(context)],
     ['guarded', 'paths that always block', () => guardedRow(context)],
-    ['login', 'login', () => loginRow(context)],
-  ];
-  for (const [item, label, check] of rows) {
-    if (!waived(item, label, guardrails, emit)) {
-      emit(check());
-    }
-  }
-  emit(optionalRuleRow(context, 'decisionRecords', 'decision-record rules'));
-  emit(optionalRuleRow(context, 'enforcement', 'enforcement ladder'));
+  ]);
+}
+
+function optionalRows(context: Readiness): void {
+  context.emit(optionalRuleRow(context, 'decisionRecords', 'decision-record rules'));
+  context.emit(optionalRuleRow(context, 'enforcement', 'enforcement ladder'));
+}
+
+export function readinessChecks(context: Readiness): void {
+  commandRows(context);
+  emitRows(context, [['suppressions', 'suppressions', () => suppressionRow(context)]]);
+  fileRows(context);
+  emitRows(context, [['login', 'login', () => loginRow(context)]]);
+  optionalRows(context);
+}
+
+// The rows that only read files: the rule pointers and their open questions, the stack map, and
+// the guarded paths. `new` and `start` run these again; they never run the commands.
+export function startRows(context: Readiness): void {
+  fileRows(context);
+  optionalRows(context);
 }
