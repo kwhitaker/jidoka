@@ -1,0 +1,11 @@
+{
+  "name": "jidoka",
+  "version": "0.0.0",
+  "description": "Run one issue as a gated slice: its own worktree, a gate that must pass before the session can stop, and a report with evidence.",
+  "author": { "name": "Kevin Whitaker" },
+  "repository": "https://github.com/kwhitaker/jidoka",
+  "license": "MIT",
+  "keywords": ["agent-skills", "testing", "quality-gate"],
+  "hooks": "./adapters/claude-code/hooks.json",
+  "mcpServers": "./adapters/claude-code/.mcp.json"
+}

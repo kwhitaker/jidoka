@@ -1,7 +1,8 @@
 // The user's own settings, for every repo: `settings.json` in the user config folder. It names the
 // person's own skills for optional steps and the model tiers per tool. A repo config may override
 // each key.
-import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { parseModels, parseSkills, type Config, type Models, type Skills, type Tiers } from './config.ts';
 import { isFile, readText, writeText } from './files.ts';
@@ -50,6 +51,7 @@ export function setSkill(step: keyof Skills, name: string, path = settingsFile()
   const previous = typeof skills[step] === 'string' ? skills[step] : undefined;
   skills[step] = name;
   raw.skills = skills;
+  mkdirSync(dirname(path), { recursive: true });
   writeText(path, `${JSON.stringify(raw, null, 2)}\n`);
   return previous;
 }

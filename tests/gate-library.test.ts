@@ -107,6 +107,45 @@ describe('gate library', () => {
       const extra = { commits: { subject: '{KEY}: ', bullets: true } };
       assert.equal(check('AB-12: add a thing\n\n- one', extra).passed, true);
     });
+
+    it('checks the subject against subjectPattern', () => {
+      const extra = { commits: { subjectPattern: '^(feat|fix)(\\([^)]+\\))?: \\S' } };
+      assert.equal(check('feat(forms): add a thing', extra).passed, true);
+      const result = check('add a thing', extra);
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /must match/);
+    });
+  });
+
+  describe('suppression baseline', () => {
+    const baseline = 'eslint-design-system-suppressions.json';
+    const counts = (count: number) => JSON.stringify({ 'src/a.ts': { 'some-rule': { count } } });
+
+    beforeEach(() => {
+      write(join(repo, baseline), counts(2));
+      commit('baseline');
+      base = git(repo, 'rev-parse', 'HEAD').trim();
+    });
+
+    it('fails when the baseline the config names grows', () => {
+      write(join(repo, baseline), counts(3));
+      commit('more suppressions');
+      const result = createLibrary(sliceFor(configWith({ guardrails: { suppressions: baseline } }))).suppressionsNotGrown();
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /at base 2, now 3/);
+    });
+
+    it('finds a longer ESLint baseline name without the config', () => {
+      write(join(repo, baseline), counts(3));
+      commit('more suppressions');
+      assert.equal(createLibrary(sliceFor()).suppressionsNotGrown().passed, false);
+    });
+
+    it('passes when the baseline shrinks', () => {
+      write(join(repo, baseline), counts(1));
+      commit('fewer suppressions');
+      assert.equal(createLibrary(sliceFor(configWith({ guardrails: { suppressions: baseline } }))).suppressionsNotGrown().passed, true);
+    });
   });
 
   describe('config changes', () => {

@@ -185,7 +185,9 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     suppressionsNotGrown() {
       const lines: string[] = [];
       let grown = false;
-      for (const file of gitLines(worktree, ['ls-files', '*eslint-suppressions.json'])) {
+      const named = config.guardrails.suppressions;
+      const found = gitLines(worktree, ['ls-files', '*eslint-suppressions.json', '*eslint-*-suppressions.json']);
+      for (const file of [...new Set([...(named ? [named] : []), ...found])]) {
         const before = suppressionCount(git(worktree, ['show', `${mergeBase}:${file}`]).stdout);
         const after = suppressionCount(readText(join(worktree, file)));
         lines.push(`${file}: suppressions at base ${before}, now ${after}`);

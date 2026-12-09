@@ -190,6 +190,23 @@ describe('guardrails init', () => {
     assert.ok(box.hasDraft('test-facts.md'));
   });
 
+  it('does not take plans or specs for testing rules', () => {
+    box.put('.cursor/rules/testing-standards.mdc', '# Testing\n\nWrite specs.\n');
+    box.put('docs/plans/2026-01-01-search-test-plan.md', '# Test plan\n\nSteps.\n');
+    box.put('docs/specs/test-matrix.md', '# Test matrix\n');
+    box.put('docs/notes/testing-ideas.md', '# Ideas\n');
+    box.commit();
+    assert.equal(box.init().status, 0);
+    assert.deepEqual(box.config().guardrails.testing, ['.cursor/rules/testing-standards.mdc']);
+  });
+
+  it('finds an ESLint suppression baseline with a longer name', () => {
+    box.json('eslint-design-system-suppressions.json', { 'src/a.ts': { 'some-rule': { count: 1 } } });
+    box.commit();
+    assert.equal(box.init().status, 0);
+    assert.equal(box.config().guardrails.suppressions, 'eslint-design-system-suppressions.json');
+  });
+
   it('keeps an existing config key and an existing draft file', () => {
     box.commit();
     write(

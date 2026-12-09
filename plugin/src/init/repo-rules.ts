@@ -27,8 +27,14 @@ function headings(text: string): string[] {
     .filter(Boolean);
 }
 
+// Plans, specs and notes describe one piece of work, not a standing rule, even when their names say
+// "test".
+const NOT_RULES = /(^|\/)(plans?|specs?|meetings?|notes|archive)\/|plan\.mdc?$/i;
+
 function ruleFiles(files: string[], name: RegExp): string[] {
-  return files.filter((path) => RULE_FOLDERS.test(path) && /\.(md|mdc)$/.test(path) && name.test(path)).sort();
+  return files
+    .filter((path) => RULE_FOLDERS.test(path) && /\.(md|mdc)$/.test(path) && name.test(path) && !NOT_RULES.test(path))
+    .sort();
 }
 
 function withHeading(repo: string, files: string[], heading: RegExp): string[] {
@@ -57,7 +63,7 @@ export function repoRules(repo: string, survey: Survey): RepoRules {
     decisionReadme,
     records,
     enforcement: records.find((record) => /enforc/i.test(record.title))?.path,
-    suppressionBaseline: files.find((path) => /(^|\/)eslint-suppressions\.json$/.test(path)),
+    suppressionBaseline: files.find((path) => /(^|\/)eslint(-[\w-]+)?-suppressions\.json$/.test(path)),
   };
 }
 

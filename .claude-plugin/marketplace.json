@@ -1,0 +1,12 @@
+{
+  "name": "jidoka",
+  "owner": { "name": "Kevin Whitaker" },
+  "description": "The jidoka plugin: gated agent slices.",
+  "plugins": [
+    {
+      "name": "jidoka",
+      "source": "./plugin",
+      "description": "Run one issue as a gated slice: its own worktree, a gate that must pass before the session can stop, and a report with evidence."
+    }
+  ]
+}
