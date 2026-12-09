@@ -19,6 +19,16 @@ jobs:
         env:
           JIDOKA_SCRUB_LIST: ${{ secrets.SCRUB_WORDS }}
 
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+
   test:
     strategy:
       fail-fast: false

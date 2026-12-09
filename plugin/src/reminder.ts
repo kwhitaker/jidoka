@@ -2,7 +2,7 @@
 // prior-art rule. It never blocks the write.
 import { isAbsolute, join, relative } from 'node:path';
 
-import { findConfig, loadConfig } from './config.ts';
+import { ConfigError, findConfig, loadConfig, type Config } from './config.ts';
 import { exists } from './files.ts';
 import { matchesAny } from './glob.ts';
 import { topLevel } from './git.ts';
@@ -26,7 +26,14 @@ export function priorArtReminder(event: NewFileEvent): string | undefined {
   if (!repo || !findConfig(repo)) {
     return undefined;
   }
-  const { config } = loadConfig(repo);
+  let config: Config;
+  try {
+    config = loadConfig(repo).config;
+  } catch (error) {
+    // A broken config is doctor's to report; the reminder never stands in the way of a write.
+    if (error instanceof ConfigError) return undefined;
+    throw error;
+  }
   const { reminder, priorArt } = config.guardrails;
   const path = relative(repo, absolute).replaceAll('\\', '/');
   if (path.startsWith('../') || !matchesAny(path, reminder.paths) || matchesAny(path, reminder.exclude)) {
