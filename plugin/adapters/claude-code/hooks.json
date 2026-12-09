@@ -7,7 +7,10 @@
     "Notification": [
       { "matcher": "permission_prompt|elicitation_dialog", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts\" notify" }] }
     ],
-    "PreToolUse": [{ "matcher": "Write", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts\" new-file" }] }],
+    "PreToolUse": [
+      { "matcher": "Write", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts\" new-file" }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts\" command" }] }
+    ],
     "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts\" tool" }] }]
   }
 }

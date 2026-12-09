@@ -195,6 +195,37 @@ describe('Claude Code hook adapter', () => {
     });
   });
 
+  describe('command', () => {
+    function bash(command: string, session = Sandbox.SESSION): Run {
+      return run('command', claude({ session_id: session, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }));
+    }
+
+    it('denies jidoka allow in both forms from a gated session, and logs it', () => {
+      box.runningSlice();
+      for (const command of [`cd ${box.worktree} && jidoka allow --config`, 'jidoka allow README.md']) {
+        const result = bash(command);
+        assert.equal(result.status, 0, result.stderr);
+        const output = hookSpecific(result);
+        assert.equal(output.hookEventName, 'PreToolUse');
+        assert.equal(output.permissionDecision, 'deny');
+        assert.match(String(output.permissionDecisionReason), /person's command/);
+      }
+      assert.equal(read(box.sliceFile('refused.log')).split('\n').filter(Boolean).length, 2);
+    });
+
+    it('lets a gated session run other commands, and quoted text that names allow', () => {
+      box.runningSlice();
+      for (const command of ['jidoka check', 'grep "jidoka allow" SKILL.md', 'git commit -m "say jidoka allow"']) {
+        assert.equal(bash(command).stdout, '', command);
+      }
+    });
+
+    it('lets a session outside any slice run jidoka allow', () => {
+      box.runningSlice();
+      assert.equal(bash('jidoka allow --config', 'other-session').stdout, '');
+    });
+  });
+
   describe('new-file', () => {
     const BIG = Array.from({ length: 10 }, (_, i) => `export const v${i} = ${i};`).join('\n');
 
@@ -266,12 +297,14 @@ describe('Claude Code hook adapter', () => {
       ['Stop', 'stop', undefined],
       ['Notification', 'notify', 'permission_prompt'],
       ['PreToolUse', 'new-file', 'Write'],
+      ['PreToolUse', 'command', 'Bash'],
       ['PostToolUse', 'tool', undefined],
     ];
 
     for (const [event, kind, matcher] of EVENTS) {
       it(`${event} runs the adapter's ${kind} hook`, () => {
-        const entries = hooksFile.hooks[event] ?? [];
+        const all = hooksFile.hooks[event] ?? [];
+        const entries = all.length > 1 ? all.filter((entry) => entry.matcher === matcher) : all;
         const commands = entries.flatMap((entry) => entry.hooks.map((hook) => hook.command));
         assert.equal(commands.length, 1);
         assert.ok(commands[0]?.includes('${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hook.ts'));

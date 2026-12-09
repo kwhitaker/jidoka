@@ -1,6 +1,6 @@
 // The Claude Code adapter's hooks. It turns Claude Code's hook input into the core's normalised
 // event, and the core's result into the output Claude Code expects.
-// usage: hook.ts <session-start|prompt|stop|notify|tool|new-file>, with the hook input on stdin.
+// usage: hook.ts <session-start|prompt|stop|notify|tool|new-file|command>, with the hook input on stdin.
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -20,13 +20,13 @@ export type ClaudeInput = {
   prompt?: unknown;
   notification_type?: unknown;
   tool_name?: unknown;
-  tool_input?: { file_path?: unknown; content?: unknown };
+  tool_input?: { file_path?: unknown; content?: unknown; command?: unknown };
   background_tasks?: unknown;
 };
 
 type Output = Record<string, unknown> | undefined;
 
-const KINDS = ['session-start', 'prompt', 'stop', 'notify', 'tool', 'new-file'] as const;
+const KINDS = ['session-start', 'prompt', 'stop', 'notify', 'tool', 'new-file', 'command'] as const;
 type Kind = (typeof KINDS)[number];
 
 function text(value: unknown): string {
@@ -97,9 +97,13 @@ export async function respond(kind: Kind, input: ClaudeInput): Promise<Output> {
       cwd,
       detail: kind === 'notify' ? text(input.notification_type) : undefined,
       runningSubagents: kind === 'stop' ? runningSubagents(input) : undefined,
+      command: kind === 'command' ? text(input.tool_input?.command) : undefined,
     },
     kind === 'stop' ? { blockLimit: blockCap() } : {},
   );
+  if (result.block && kind === 'command') {
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: result.reason } };
+  }
   if (result.block) {
     return { decision: 'block', reason: result.reason };
   }

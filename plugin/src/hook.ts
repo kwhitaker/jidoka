@@ -27,7 +27,7 @@ import {
   stateOf,
 } from './slice.ts';
 
-export type HookKind = 'session-start' | 'stop' | 'notify' | 'prompt' | 'tool';
+export type HookKind = 'session-start' | 'stop' | 'notify' | 'prompt' | 'tool' | 'command';
 
 export type HookEvent = {
   kind: HookKind;
@@ -37,6 +37,8 @@ export type HookEvent = {
   detail?: string;
   // stop: descriptions of this session's subagents that still run, when the tool reports them.
   runningSubagents?: string[];
+  // command: the shell command the session is about to run.
+  command?: string;
 };
 
 export type HookOptions = {
@@ -187,6 +189,31 @@ function onStop(dir: string, event: HookEvent, options: HookOptions): HookResult
   return { block: true, reason };
 }
 
+// Commands only the person runs. A gated session that runs one could accept its own change to the
+// files the gate guards. The check reads the command text, so it stops a plain call, not a
+// session that hides the name on purpose.
+const PERSON_ONLY = new RegExp(`(^|[\\s;&|(/\\\\])(${NAME}(\\.cmd)?|cli\\.ts)\\s+allow(\\s|$|[;&|)])`);
+
+// Quoted text is an argument, such as a search pattern or a commit message, not a command.
+export function isPersonOnly(command: string): boolean {
+  return PERSON_ONLY.test(command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""'));
+}
+
+function refusePersonOnly(dir: string, event: HookEvent): HookResult {
+  if (!isPersonOnly(event.command ?? '')) {
+    return ALLOW;
+  }
+  appendLine(file(dir, 'refused.log'), `${isoNow()}  ${event.command ?? ''}`);
+  return {
+    block: true,
+    reason: [
+      `'${NAME} allow' is the person's command. A gated session never runs it, in either form.`,
+      `If the slice needs a guarded file or a changed config, run '${NAME} block' with what you need, and stop.`,
+      'The person runs it in their own terminal.',
+    ].join('\n'),
+  };
+}
+
 function sliceFor(event: HookEvent): string | undefined {
   if (!event.session) {
     return undefined;
@@ -223,6 +250,8 @@ export function handleHook(event: HookEvent, options: HookOptions = {}): HookRes
       return ALLOW;
     case 'stop':
       return onStop(dir, event, options);
+    case 'command':
+      return refusePersonOnly(dir, event);
     default:
       return ALLOW;
   }
