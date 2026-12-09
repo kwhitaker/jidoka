@@ -34,7 +34,7 @@ export type Readiness = {
 };
 
 const OUTPUT_LINES = 20;
-const SUPPRESSION =
+export const SUPPRESSION =
   'eslint-disable|oxlint-disable|biome-ignore|stylelint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck|#[[:space:]]*noqa|#[[:space:]]*type:[[:space:]]*ignore';
 const USUAL_GUARDED = 'the lockfile, the CI files, schema and migrations, auth, payments, and the lint and compiler config';
 

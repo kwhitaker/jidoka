@@ -5,6 +5,7 @@ import { abandon, done, prune, reference } from './commands/finish.ts';
 import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
 import { allow, block, moveBase, newSlice, note, start, step } from './commands/lifecycle.ts';
 import { doctor } from './commands/doctor.ts';
+import { guardrails } from './commands/guardrails.ts';
 import { hook } from './commands/hook.ts';
 import { serve } from './commands/serve.ts';
 import { red, test } from './commands/tests.ts';
@@ -39,6 +40,7 @@ All slices
   prune [--older-than <days>] [--yes]          list or delete old archives
   doctor [--base <branch>] [--skip-machine]
                               check this machine and this repo's guardrails; refuses on any MISS
+  guardrails init [--repo]    draft the missing guardrails in the user config folder (or .jidoka/)
   path <root|templates|skill> print where the plugin keeps these
   hook <kind> < event.json    the hook decision for one normalised event (for adapters)
 `;
@@ -68,6 +70,7 @@ const COMMANDS: Record<string, Command> = {
   path,
   hook,
   doctor,
+  guardrails,
 };
 
 async function main(argv: string[]): Promise<number> {
