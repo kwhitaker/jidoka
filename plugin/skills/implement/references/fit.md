@@ -66,6 +66,10 @@ Before you give a fit verdict, list what the work needs from outside its own sco
 - A piece is missing and an open issue builds it: print `Not ready: waiting for <issue>, which builds <the piece>.` and stop.
 - A piece is missing and no issue builds it: either the piece is part of this slice, or the slice is too big. Say which.
 
+## Changes to the API
+
+The shared API runs the code of the main checkout, not the slice's code. An issue that changes a path in `app.api.paths` (API code or schema) is a fit only when tests can check each criterion in that part. In the verdict, name those criteria. Say that the in-app check does not cover them.
+
 ## Data and roles
 
 For a fit, name each criterion that needs data or a role that the in-app login (`app.login` in `jidoka config`) does not give. Examples: an account with several profiles, a record in a rare state, a feature that is off by default.

@@ -21,7 +21,7 @@ A slice is one issue, on one named branch, in its own workspace. A turn-end hook
 ## Running commands
 
 - **Start every `jidoka` and `git` command, and every package-manager command, with `cd <worktree> &&`.** A `cd` in one shell call does not carry to the next call. `jidoka` finds the slice from the folder of that one call. Write the worktree path out in full. Never put it in a shell variable: a hook that reads the command cannot expand the variable, and it may refuse the command.
-- **Long commands.** `jidoka check`, `jidoka red`, `jidoka test` and installs can take minutes. The test commands also wait while another slice holds the machine's test lock. Give each a 10-minute timeout, or run it in the background and wait for it to finish.
+- **Long commands.** `jidoka check`, `jidoka red`, `jidoka test`, `jidoka setup`, `jidoka api start` and installs can take minutes. The test commands also wait while another slice holds the machine's test lock. Give each a 10-minute timeout, or run it in the background and wait for it to finish.
 
 ## Invocation
 
@@ -70,7 +70,7 @@ Run `jidoka step <n>` at the start of each step from 5 on, and again when you go
 
 Done when you can state the base and why.
 
-**3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add ../<folder> -b <branch> <base>`. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run each `setup` command in the new workspace. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed.
+**3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add ../<folder> -b <branch> <base>`. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run `cd <worktree> && jidoka setup`. Then, when `app.api` in `jidoka config` has a `start` command, run `cd <worktree> && jidoka api start` in the background, so the API starts while you plan. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed. When the config has an API start, also wait until the API start is running or done.
 
 **4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. Then fill `$(jidoka dir)/slice.md`.
 - Every criterion needs a source (an issue line, a mock, a recorded decision, or the reference) and a named check.
@@ -94,9 +94,9 @@ Done when `slice.md` has no `{{` placeholder and each criterion has a source and
 
 Done when the person said yes to the plan, or changed it and said yes to the change. An answer to a question in the plan is not a yes. If the person answered only questions, show the plan with the answers in it and ask again.
 
-After the person says yes to the login proposal, write the script and set `app.login` in the config file (`configFile` in `jidoka config`) before step 6. Never use the person's own credentials. The config changed after `jidoka new`, so ask the person to run `jidoka allow --config` in the worktree. They can type `! cd <worktree> && jidoka allow --config`. Then run `cd <worktree> && jidoka login` once to check the script. Do not print its output. If the person says no, the plan marks those criteria "by hand: <role>".
+After the person says yes to the login proposal, write the script and set `app.login` in the config file (`configFile` in `jidoka config`) before step 6. Never use the person's own credentials. The config changed after `jidoka new`, so ask the person to run `cd <worktree> && jidoka allow --config` in their own terminal. A hook refuses it when this session runs it. Then run `cd <worktree> && jidoka login` once to check the script. Do not print its output. If the person says no, the plan marks those criteria "by hand: <role>".
 
-**6. Start.** Run `cd <worktree> && jidoka start --session <id>`. Done when it says the gate is on.
+**6. Start.** Run `cd <worktree> && jidoka start --session <id>`. If it prints the API-code note, say in the plan's report that the in-app check does not cover that part, and check it with tests. Done when it says the gate is on.
 
 **7. Tests.** Write tests by the testing rule and the test facts that `jidoka rules` lists. Add these rules:
 - Each criterion's test must fail on an assertion before its implementation exists.
@@ -174,6 +174,7 @@ Run `jidoka block "<what you need>"` and stop when:
 - the gate fails for a reason outside the slice, or a failure survives the repeat-failure rule;
 - passing would need a skipped test, a silenced lint rule, or a bigger suppression baseline;
 - the in-app check cannot reach a screen it needs: there is no login, or the server is not running and `app.server` is `developer`;
+- `jidoka api start` fails, or `jidoka serve` refuses because the API does not accept the dev server's origin. Put the command's message in the block;
 - the slice needs the work of another issue first. Start the reason with "Waiting for <issue>:".
 
 A blocked slice with a clear question is a good outcome. A pass reached by weakening a check is not.

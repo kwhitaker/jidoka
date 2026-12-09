@@ -1,6 +1,9 @@
 import { loadConfig } from '../config.ts';
+import { readLine } from '../files.ts';
 import { browserStateFile, runLogin, setOriginStorage } from '../login.ts';
 import { NAME } from '../name.ts';
+import { runningFromFile } from '../procs.ts';
+import { file, findSlice } from '../slice.ts';
 import { fail, parseOptions, say } from './common.ts';
 
 function originOf(url: string): string {
@@ -9,6 +12,14 @@ function originOf(url: string): string {
   } catch {
     fail(`'${url}' is not a URL such as http://localhost:5173`);
   }
+}
+
+// The origin of the server this slice runs, when it runs one.
+function servedOrigin(cwd: string): string | undefined {
+  const dir = findSlice(cwd);
+  if (!dir || !runningFromFile(file(dir, 'serve.pid'))) return undefined;
+  const port = readLine(file(dir, 'serve.port'));
+  return port ? `http://localhost:${port}` : undefined;
 }
 
 // Logs the browser in as a role. The next browser context the browser server opens reads the result,
@@ -20,9 +31,9 @@ export async function login(args: string[]): Promise<number> {
   }
   const cwd = process.cwd();
   const { config } = loadConfig(cwd);
-  const url = values.get('--url') ?? config.app.url;
+  const url = values.get('--url') ?? servedOrigin(cwd) ?? config.app.url;
   if (!url) {
-    fail('the config has no app.url. Give the origin of the running app with --url <origin>');
+    fail(`no server runs for this slice and the config has no app.url. Run '${NAME} serve', or give the origin with --url <origin>`);
   }
   const origin = originOf(url);
   const state = browserStateFile();

@@ -22,11 +22,18 @@ Use `app.server`.
 3. Use a free port. If `app` gives a port rule, that rule wins.
 4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it.
 
+**`dev-server`.** Jidoka starts one dev server for each slice, in the slice's worktree.
+
+1. Run `cd <worktree> && jidoka api status`. If nothing answers, run `cd <worktree> && jidoka api start`. This can take minutes. Use a 10-minute timeout, or run it in the background.
+2. Run `cd <worktree> && jidoka serve`. It prints `dev server on http://localhost:<port>`. Open that URL. Use the same URL for `jidoka login --url`.
+3. If `jidoka serve` refuses, run `jidoka block` with its message.
+4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it.
+
 ## Log in
 
-When `app.login` is set, log in with `jidoka login`. It works with both values of `app.server`.
+When `app.login` is set, log in with `jidoka login`. It works with every value of `app.server`.
 
-1. Run `cd <worktree> && jidoka login <role>`. Use the lowest role that reaches the screen. With `gate-build`, add `--url http://localhost:<port>` for the port that `jidoka serve` uses.
+1. Run `cd <worktree> && jidoka login <role>`. Use the lowest role that reaches the screen. With `gate-build` or `dev-server`, add `--url http://localhost:<port>` for the port that `jidoka serve` uses.
 2. Close the browser with the `browser_close` tool. The browser reads the login only when it opens a new context.
 3. Open the page.
 

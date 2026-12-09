@@ -1,6 +1,7 @@
 import { NAME } from './name.ts';
 import { CliError, type Command, say, warn } from './commands/common.ts';
 import { check } from './commands/check.ts';
+import { api } from './commands/api.ts';
 import { abandon, done, prune, reference } from './commands/finish.ts';
 import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
 import { allow, block, moveBase, newSlice, note, start, step } from './commands/lifecycle.ts';
@@ -11,6 +12,7 @@ import { install } from './commands/install.ts';
 import { login } from './commands/login.ts';
 import { config, rules } from './commands/project.ts';
 import { serve } from './commands/serve.ts';
+import { setup } from './commands/setup.ts';
 import { red, test } from './commands/tests.ts';
 
 const USAGE = `${NAME}: run one issue as a gated slice. The skill says when to run each command.
@@ -28,9 +30,11 @@ One slice (run inside its worktree)
   base <branch>               move the slice's commits onto a new base and record it
   allow <file>                (the person only) let the slice change a file the gate guards
   allow --config              (the person only) accept the config, gate and guardrail files as they are now
-  serve <port> [api origin]   serve the gate's build on a port
+  serve [port] [api origin]   serve the slice: the gate's build on a port, or with app.server
+                              "dev-server", a dev server on the first free port of app.dev.ports
   login [role] [--url <origin>] [--clear]
                               run app.login and give its values to the browser for the app's origin
+                              (default: the server this slice runs, else app.url)
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
   evidence [--open]           write the evidence page and print its file URL
   evidence --auto-open        the same, and open it only if "openEvidence" is true in the user settings
@@ -39,10 +43,15 @@ One slice (run inside its worktree)
   dir                         print the slice's state folder
 
 All slices
+  setup                       in a new worktree: copy the files git ignores that the config lists
+                              from the main checkout, then run the setup commands
+  api <start|status|stop>     the repo's shared API: start it from the main checkout if nothing
+                              answers; stop only one that ${NAME} started
   status                      every active slice, its gate result and where it is served
   line [--color] [--session <id>] [path]
                               one line on what a slice does now
-  done <id> [--worktree] [--delete-evidence]   stop the server and archive the slice
+  done <id> [--worktree] [--delete-evidence]   stop the server, archive the slice, and stop the
+                              API that ${NAME} started once no other slice of the repo is active
   abandon <id>                turn the gate off and archive a slice that will not finish
   prune [--older-than <days>] [--yes]          list or delete old archives
   doctor [--base <branch>] [--skip-machine]
@@ -88,6 +97,8 @@ const COMMANDS: Record<string, Command> = {
   rules,
   config,
   install,
+  api,
+  setup,
 };
 
 async function main(argv: string[]): Promise<number> {

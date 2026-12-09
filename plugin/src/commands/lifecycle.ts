@@ -5,6 +5,7 @@ import { configHash, freezeProblem, readFreeze, writeFreeze } from '../config-ha
 import { DEFAULT_GATE, type LoadedConfig } from '../config.ts';
 import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
+import { matchesAny } from '../glob.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
 import { NAME } from '../name.ts';
 import { notify } from '../notify.ts';
@@ -151,6 +152,7 @@ export function start(args: string[]): void {
   checkFreeze(dir, worktree, loaded);
   checkStack(worktree, loaded, sliceMd);
   requireFileRows(worktree, loaded);
+  noteApiPaths(loaded, sliceMd);
   setState(dir, 'running');
   say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
 }
@@ -168,6 +170,18 @@ function checkFreeze(dir: string, worktree: string, loaded: LoadedConfig): void 
   const problem = freezeProblem(dir, current);
   if (problem.length > 0) {
     fail(problem.join('\n'));
+  }
+}
+
+// The shared API runs the main checkout's code, so the in-app check cannot show a change to it.
+function noteApiPaths(loaded: LoadedConfig, sliceMd: string): void {
+  const apiPaths = loaded.config.app.api?.paths ?? [];
+  const hits = inScopePaths(sliceMd).filter((path) => matchesAny(path.replace(/\/\*\*$/, '/x'), apiPaths));
+  if (hits.length > 0) {
+    say(
+      `note: these In scope paths are API code or schema: ${hits.join(', ')}. The shared API runs the main checkout's code, ` +
+        'so the in-app check does not show this change. Say so in the report, and check it with tests',
+    );
   }
 }
 

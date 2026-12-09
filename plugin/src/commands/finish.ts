@@ -2,12 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
+import { repoName } from '../config.ts';
 import { epoch, exists, isDir, readLine, writeText } from '../files.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath } from '../git.ts';
 import { NAME } from '../name.ts';
 import { activeDir, archiveDir } from '../paths.ts';
 import { runningFromFile, spawnSpec, stopTree } from '../procs.ts';
-import { file } from '../slice.ts';
+import { file, sliceDirs, worktreeOf } from '../slice.ts';
+import { ourApi, stopApi } from '../stack.ts';
 import { elapsed } from '../timeline.ts';
 import { fail, parseOptions, say } from './common.ts';
 
@@ -111,6 +113,7 @@ export async function done(args: string[]): Promise<void> {
     return;
   }
   const worktree = readLine(file(dir, 'worktree'));
+  const repo = exists(worktree) ? repoName(worktree) : undefined;
   if (set.has('--worktree')) {
     removeWorktree(worktree);
   }
@@ -127,6 +130,23 @@ export async function done(args: string[]): Promise<void> {
   if (!set.has('--worktree') && exists(worktree)) {
     say(`worktree kept: ${worktree} (remove it with --worktree once the branch is pushed)`);
   }
+  if (repo) {
+    await stopIdleApi(repo);
+  }
+}
+
+// The shared API stays while another active slice of the repo may use it.
+async function stopIdleApi(repo: string): Promise<void> {
+  if (!ourApi(repo)) return;
+  const others = sliceDirs().filter((other) => {
+    const worktree = worktreeOf(other);
+    return exists(worktree) && repoName(worktree) === repo;
+  });
+  if (others.length > 0) {
+    say(`the API that ${NAME} started keeps running: ${others.length} other active ${others.length === 1 ? 'slice uses' : 'slices use'} it`);
+    return;
+  }
+  say(await stopApi(repo));
 }
 
 export async function abandon(args: string[]): Promise<void> {
@@ -135,9 +155,14 @@ export async function abandon(args: string[]): Promise<void> {
   if (!id || args.length > 1 || !exists(dir)) {
     fail(`usage: ${NAME} abandon <id>`);
   }
+  const worktree = readLine(file(dir, 'worktree'));
+  const repo = exists(worktree) ? repoName(worktree) : undefined;
   await clearSlice(dir);
   archive(dir, `abandoned-${id}`);
   say(`abandoned ${id}: the gate no longer applies; the worktree and branch are untouched`);
+  if (repo) {
+    await stopIdleApi(repo);
+  }
 }
 
 function pullRequestState(branch: string, repo: string): string {

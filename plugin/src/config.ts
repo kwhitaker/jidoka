@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path';
 
 import { configHome } from './paths.ts';
+import { isPathInside, parseApp, type AppCheck } from './app-config.ts';
 import { isFile, readText } from './files.ts';
 import { gitOut, mainCheckout } from './git.ts';
 import { parseGuardrails, type Guardrails } from './guardrails.ts';
@@ -43,23 +44,12 @@ export type Config = {
   workspace: 'worktree' | 'checkout';
   // Commands to run in a new slice workspace before the plan, such as the dependency install.
   setup: string[][];
+  // Files git ignores that a new workspace needs, copied from the main checkout first.
+  copy: string[];
   app: AppCheck;
   guardrails: Guardrails;
   models: Models;
   skills: Skills;
-};
-
-// How the in-app check reaches the running app. `developer`: the person runs the dev server and
-// the agent never starts one. `gate-build`: the agent serves the gate's build.
-export type AppCheck = {
-  server: 'developer' | 'gate-build';
-  url?: string;
-  build?: string;
-  api?: string;
-  login?: string[];
-  // The variants each screen capture needs, such as { "theme": "dark", "locale": "en" }.
-  captures: Record<string, string>[];
-  howTo?: string;
 };
 
 export type Tiers = { fast?: string; strong?: string };
@@ -77,6 +67,7 @@ export type LoadedConfig = {
 };
 
 export { ConfigError };
+export type { AppCheck };
 
 export const DEFAULT_GATE = 'default';
 export const CONFIG_DIR = `.${NAME}`;
@@ -172,33 +163,6 @@ export function parseSkills(raw: JsonObject, where = 'skills'): Skills {
   };
 }
 
-function parseCaptures(value: Json | undefined): Record<string, string>[] {
-  if (value === undefined) {
-    return [];
-  }
-  if (!Array.isArray(value)) {
-    throw new ConfigError('app.captures must be a list of objects such as { "theme": "dark" }');
-  }
-  return value.map((entry, index) => {
-    if (!isObject(entry) || !Object.values(entry).every((part) => typeof part === 'string')) {
-      throw new ConfigError(`app.captures[${index}] must be an object of strings`);
-    }
-    return entry as Record<string, string>;
-  });
-}
-
-function parseApp(app: JsonObject): AppCheck {
-  return {
-    server: oneOf(app.server, ['developer', 'gate-build'] as const, 'gate-build', 'app.server'),
-    url: optionalString(app.url, 'app.url'),
-    build: optionalString(app.build, 'app.build'),
-    api: optionalString(app.api, 'app.api'),
-    login: app.login === undefined ? undefined : stringList(app.login, 'app.login', []),
-    captures: parseCaptures(app.captures),
-    howTo: optionalString(app.howTo, 'app.howTo'),
-  };
-}
-
 function parseSetup(value: Json | undefined): string[][] {
   if (value === undefined) {
     return [];
@@ -213,6 +177,16 @@ function parseSetup(value: Json | undefined): string[][] {
     }
     return list;
   });
+}
+
+function parseCopy(value: Json | undefined): string[] {
+  const list = stringList(value, 'copy', []);
+  for (const path of list) {
+    if (path.trim() === '' || !isPathInside(path)) {
+      throw new ConfigError(`copy: "${path}" must be a path inside the repo, relative to its root`);
+    }
+  }
+  return list;
 }
 
 function parseRunner(value: Json | undefined): RunnerSpec {
@@ -263,7 +237,6 @@ export function parseConfig(text: string): Config {
   const paths = section(raw, 'paths');
   const commits = section(raw, 'commits');
   const tracker = section(raw, 'tracker');
-  const app = section(raw, 'app');
   const maxBodyLines = commits.maxBodyLines ?? 3;
   if (typeof maxBodyLines !== 'number' || maxBodyLines < 0) {
     throw new ConfigError('commits.maxBodyLines must be a number of 0 or more');
@@ -296,7 +269,8 @@ export function parseConfig(text: string): Config {
     },
     workspace: oneOf(raw.workspace, ['worktree', 'checkout'] as const, 'worktree', 'workspace'),
     setup: parseSetup(raw.setup),
-    app: parseApp(app),
+    copy: parseCopy(raw.copy),
+    app: parseApp(raw),
     guardrails: parseGuardrails(raw.guardrails, { source, specSuffix }),
     models: parseModels(raw),
     skills: parseSkills(raw),

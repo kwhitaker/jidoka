@@ -6,7 +6,7 @@ Read this file when the person names an action for a finished slice: push it, or
 2. Do only the action the person named. Follow the person's own git rules and the repo's agent instructions, such as draft state, labels, and who approves text. Where those rules ask for approval of the commit list, the PR title, or the PR body, show them to the person first and wait.
 3. If the base branch is not the default branch (stacked work), tell the person the name of the base branch.
 4. After the PR is open, ask the person: "Keep the captures in the archive, or delete them?"
-5. Run `jidoka done <slice id>`. Add `--delete-evidence` when the person chose to delete the captures. This command stops the slice's server. It archives the report, the logs, and the evidence. The worktree and the branch stay. Add `--worktree` only when the person also wants the worktree removed.
+5. Run `jidoka done <slice id>`. Add `--delete-evidence` when the person chose to delete the captures. This command stops the slice's server. It also stops the API that jidoka started once no other slice of the repo is active, and it says so. An API the person started keeps running. It archives the report, the logs, and the evidence. The worktree and the branch stay. Add `--worktree` only when the person also wants the worktree removed.
 6. A push without a PR does not end the slice. Leave the slice registered.
 
 ## PR text
