@@ -10,7 +10,7 @@
 // Exit codes: 0 clean, 1 hits, 2 the list is missing, empty, invalid or inside the repo.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -37,8 +37,10 @@ function listFilePath(): string {
   return join(configHome, 'jidoka', 'scrub-words');
 }
 
+// Both paths must exist. Real paths, because git prints the repo root with links resolved
+// (/private/var on macOS) and Windows can spell one folder in a short and a long form.
 function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path);
+  const rel = relative(realpathSync.native(root), realpathSync.native(path));
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
@@ -51,11 +53,11 @@ function readListText(root: string): string {
     return inline;
   }
   const path = listFilePath();
-  if (isInside(root, path)) {
-    fail(`the list at ${path} is inside the repo. Keep it outside, so it is never committed.`);
-  }
   if (!existsSync(path)) {
     fail(`no scrub list at ${path}. Create it, or set JIDOKA_SCRUB_WORDS to its path.`);
+  }
+  if (isInside(root, path)) {
+    fail(`the list at ${path} is inside the repo. Keep it outside, so it is never committed.`);
   }
   return readFileSync(path, 'utf8');
 }
