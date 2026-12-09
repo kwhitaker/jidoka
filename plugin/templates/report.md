@@ -16,6 +16,10 @@ TODO: a numbered list, or "None".
 
 TODO: the base and why it was chosen; the risk tier and the paths in the diff that set it.
 
+## Support level and waivers
+
+TODO: the support level the adapter line gave (0 when there was none), and each waiver that `jidoka config` lists under `waivers`, as `<item>: <reason>`, or "None".
+
 ## Acceptance criteria
 
 TODO: one row per criterion in the slice file. "Decided by" is `script` (name the test or command), `screen` (a capture of the running app), `judgement`, or `code read`. Name each capture as `evidence/<file>`: the gate checks that every file named here exists.
@@ -45,9 +49,9 @@ TODO: each place the work differs from the slice file, with the reason, and any 
 
 TODO: the commits in reading order, and the hunks that need a careful read.
 
-## Simplify and review
+## Reuse pass and review
 
-TODO: what the simplify pass changed, and what the fresh review found: accepted and fixed, or rejected with the reason.
+TODO: what the reuse pass changed, and what the fresh review found: accepted and fixed, or rejected with the reason.
 
 ## For review, not blocking
 

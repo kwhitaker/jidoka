@@ -1,15 +1,21 @@
 // The machine checks: what this computer needs to run a slice at all. None can be waived.
+import { spawnSync } from 'node:child_process';
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
 import { findBrowser } from '../browser.ts';
 import { isFile, readText } from '../files.ts';
+import { claudeCommand } from '../install/claude-code.ts';
 import { mcpCheck } from '../mcp-check.ts';
 import { NAME, envName, envValue } from '../name.ts';
+import { spawnSpec } from '../procs.ts';
 import { SRC } from '../paths.ts';
 import { miss, note, ok, type Emit } from './rows.ts';
 
 const MINIMUM_NODE = [22, 18] as const;
+// The status line is a hooks module, which this version first loads. An older one may also reject
+// the hooks file that holds it, and with it the turn-end hook.
+export const MINIMUM_CLAUDE_CODE = [2, 1, 287] as const;
 const IS_WINDOWS = process.platform === 'win32';
 
 export function onPath(name: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
@@ -100,6 +106,36 @@ async function browserChecks(emit: Emit): Promise<void> {
   );
 }
 
+export function versionAtLeast(version: string, minimum: readonly number[]): boolean {
+  const parts = version.split('.').map(Number);
+  for (let i = 0; i < minimum.length; i += 1) {
+    const have = parts[i] ?? 0;
+    const want = minimum[i] ?? 0;
+    if (have !== want) return have > want;
+  }
+  return true;
+}
+
+export function claudeCodeCheck(emit: Emit): void {
+  const command = claudeCommand();
+  const found = command.includes('/') || command.includes('\\') ? (isFile(command) ? command : undefined) : onPath(command);
+  if (!found) {
+    emit({ status: 'n/a', what: 'Claude Code', detail: ['No claude command on the PATH; the Claude Code adapter is not in use here'] });
+    return;
+  }
+  const spec = spawnSpec([found, '--version']);
+  const result = spawnSync(spec.file, spec.args, { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: spec.windowsVerbatimArguments });
+  const version = /\d+\.\d+\.\d+/.exec(result.stdout ?? '')?.[0];
+  const minimum = MINIMUM_CLAUDE_CODE.join('.');
+  if (!version) {
+    emit(miss('Claude Code', `'claude --version' printed no version. Its output: ${(result.stdout || result.stderr || '').trim()}`));
+  } else if (versionAtLeast(version, MINIMUM_CLAUDE_CODE)) {
+    emit(ok(`Claude Code ${version}`));
+  } else {
+    emit(miss(`Claude Code ${version}`, `Update Claude Code to ${minimum} or later (claude update). The plugin's hooks file needs it`));
+  }
+}
+
 export async function machineChecks(emit: Emit, repo: string | undefined): Promise<void> {
   emit(ok(`operating system: ${operatingSystem()}`));
   emit(
@@ -121,4 +157,5 @@ export async function machineChecks(emit: Emit, repo: string | undefined): Promi
       : note('evidence page', `Not opened when a slice finishes. Set ${envName('OPEN_EVIDENCE')}=1, or run '${NAME} evidence --open'`),
   );
   await browserChecks(emit);
+  claudeCodeCheck(emit);
 }

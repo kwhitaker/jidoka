@@ -1,9 +1,8 @@
 // One line that says what a slice does now. `jidoka line` prints it, and a tool adapter can show
 // it under the prompt. It reads state files only, through a reader the caller supplies, so an
 // adapter can use its tool's own file API and refresh it every few seconds.
-import { failsInARow } from './history.ts';
-import { formatDuration, shorten } from './files.ts';
-import { LAST_STEP } from './slice.ts';
+import { LAST_STEP } from './steps.ts';
+import { failsInARow, formatDuration, shorten } from './text.ts';
 
 export type StatusReader = {
   // The file's text, or '' when it is missing.

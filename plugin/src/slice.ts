@@ -18,25 +18,7 @@ import {
 import { commonDir, git, gitLines, gitOut, samePath, topLevel } from './git.ts';
 import { envValue } from './name.ts';
 
-// The steps of the implement skill, by number. The status line and `step` read these.
-export const STEP_NAMES = [
-  '',
-  'Read the issue',
-  'Choose the base',
-  'Workspace',
-  'Slice file',
-  'Plan',
-  'Start',
-  'Tests',
-  'Implement',
-  'Simplify',
-  'Check in the app',
-  'Fresh review',
-  'Report',
-  'Stop',
-];
-export const LAST_STEP = STEP_NAMES.length - 1;
-export const FIRST_SLICE_STEP = 4;
+export { FIRST_SLICE_STEP, LAST_STEP, STEP_NAMES } from './steps.ts';
 
 export type SliceState = 'planning' | 'running' | 'blocked' | 'passed';
 

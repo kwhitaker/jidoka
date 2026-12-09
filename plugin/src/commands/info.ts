@@ -163,6 +163,7 @@ const PATHS: Record<string, string> = {
   root: PLUGIN_ROOT,
   templates: TEMPLATES,
   skill: join(PLUGIN_ROOT, 'skills', 'implement'),
+  guardrails: join(PLUGIN_ROOT, 'guardrails'),
 };
 
 export function path(args: string[]): void {

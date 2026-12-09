@@ -4,7 +4,7 @@ import { configHome } from './paths.ts';
 import { isFile, readText } from './files.ts';
 import { gitOut, mainCheckout } from './git.ts';
 import { parseGuardrails, type Guardrails } from './guardrails.ts';
-import { ConfigError, isObject, optionalString, section, stringList, type Json } from './json.ts';
+import { ConfigError, isObject, optionalString, section, stringList, type Json, type JsonObject } from './json.ts';
 import { NAME } from './name.ts';
 
 export type DataStep = {
@@ -30,6 +30,8 @@ export type Config = {
   gates: Record<string, GateSpec>;
   commits: {
     subject?: string;
+    // A regular expression every commit subject must match, for repos with a subject convention.
+    subjectPattern?: string;
     maxBodyLines: number;
     bullets: boolean;
   };
@@ -39,15 +41,34 @@ export type Config = {
     mayChangeStatus: boolean;
   };
   workspace: 'worktree' | 'checkout';
-  app: {
-    build?: string;
-    api?: string;
-    login?: string[];
-    [key: string]: unknown;
-  };
+  // Commands to run in a new slice workspace before the plan, such as the dependency install.
+  setup: string[][];
+  app: AppCheck;
   guardrails: Guardrails;
-  models: Record<string, unknown>;
+  models: Models;
+  skills: Skills;
 };
+
+// How the in-app check reaches the running app. `developer`: the person runs the dev server and
+// the agent never starts one. `gate-build`: the agent serves the gate's build.
+export type AppCheck = {
+  server: 'developer' | 'gate-build';
+  url?: string;
+  build?: string;
+  api?: string;
+  login?: string[];
+  // The variants each screen capture needs, such as { "theme": "dark", "locale": "en" }.
+  captures: Record<string, string>[];
+  howTo?: string;
+};
+
+export type Tiers = { fast?: string; strong?: string };
+
+// Tool name (as an adapter names itself) to its tiers.
+export type Models = Record<string, Tiers>;
+
+// The person's own skills for optional steps.
+export type Skills = { requirements?: string; extraReview?: string };
 
 export type LoadedConfig = {
   config: Config;
@@ -115,6 +136,85 @@ function parseGates(value: Json | undefined): Record<string, GateSpec> {
   return { [DEFAULT_GATE]: parseGateSpec(value, 'gate') };
 }
 
+function parseTiers(value: Json | undefined, where: string): Tiers {
+  if (!isObject(value)) {
+    throw new ConfigError(`${where} must be an object with "fast" and/or "strong"`);
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== 'fast' && key !== 'strong') {
+      throw new ConfigError(`${where}.${key} is not a tier; the tiers are "fast" and "strong"`);
+    }
+  }
+  return {
+    fast: optionalString(value.fast, `${where}.fast`),
+    strong: optionalString(value.strong, `${where}.strong`),
+  };
+}
+
+export function parseModels(raw: JsonObject, where = 'models'): Models {
+  const models: Models = {};
+  for (const [tool, tiers] of Object.entries(section(raw, 'models', where))) {
+    models[tool] = parseTiers(tiers, `${where}.${tool}`);
+  }
+  return models;
+}
+
+export function parseSkills(raw: JsonObject, where = 'skills'): Skills {
+  const value = section(raw, 'skills', where);
+  for (const key of Object.keys(value)) {
+    if (key !== 'requirements' && key !== 'extraReview') {
+      throw new ConfigError(`${where}.${key} is not a known step; the steps are "requirements" and "extraReview"`);
+    }
+  }
+  return {
+    requirements: optionalString(value.requirements, `${where}.requirements`),
+    extraReview: optionalString(value.extraReview, `${where}.extraReview`),
+  };
+}
+
+function parseCaptures(value: Json | undefined): Record<string, string>[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new ConfigError('app.captures must be a list of objects such as { "theme": "dark" }');
+  }
+  return value.map((entry, index) => {
+    if (!isObject(entry) || !Object.values(entry).every((part) => typeof part === 'string')) {
+      throw new ConfigError(`app.captures[${index}] must be an object of strings`);
+    }
+    return entry as Record<string, string>;
+  });
+}
+
+function parseApp(app: JsonObject): AppCheck {
+  return {
+    server: oneOf(app.server, ['developer', 'gate-build'] as const, 'gate-build', 'app.server'),
+    url: optionalString(app.url, 'app.url'),
+    build: optionalString(app.build, 'app.build'),
+    api: optionalString(app.api, 'app.api'),
+    login: app.login === undefined ? undefined : stringList(app.login, 'app.login', []),
+    captures: parseCaptures(app.captures),
+    howTo: optionalString(app.howTo, 'app.howTo'),
+  };
+}
+
+function parseSetup(value: Json | undefined): string[][] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new ConfigError('setup must be a list of commands, each a list of strings');
+  }
+  return value.map((command, index) => {
+    const list = stringList(command, `setup[${index}]`, []);
+    if (list.length === 0) {
+      throw new ConfigError(`setup[${index}] must name a command`);
+    }
+    return list;
+  });
+}
+
 function parseRunner(value: Json | undefined): RunnerSpec {
   if (value === undefined) {
     return 'vitest';
@@ -139,6 +239,17 @@ function oneOf<T extends string>(value: Json | undefined, allowed: readonly T[],
   return found;
 }
 
+function regex(value: string | undefined, where: string): string | undefined {
+  if (value !== undefined) {
+    try {
+      new RegExp(value);
+    } catch {
+      throw new ConfigError(`${where} is not a valid regular expression`);
+    }
+  }
+  return value;
+}
+
 export function parseConfig(text: string): Config {
   let raw: Json;
   try {
@@ -157,14 +268,8 @@ export function parseConfig(text: string): Config {
   if (typeof maxBodyLines !== 'number' || maxBodyLines < 0) {
     throw new ConfigError('commits.maxBodyLines must be a number of 0 or more');
   }
-  const keyPattern = optionalString(tracker.keyPattern, 'tracker.keyPattern');
-  if (keyPattern !== undefined) {
-    try {
-      new RegExp(keyPattern);
-    } catch {
-      throw new ConfigError('tracker.keyPattern is not a valid regular expression');
-    }
-  }
+  const keyPattern = regex(optionalString(tracker.keyPattern, 'tracker.keyPattern'), 'tracker.keyPattern');
+  const subjectPattern = regex(optionalString(commits.subjectPattern, 'commits.subjectPattern'), 'commits.subjectPattern');
   const testCommand = raw.testCommand === undefined ? undefined : stringList(raw.testCommand, 'testCommand', []);
   const source = optionalString(paths.source, 'paths.source') ?? '.';
   const specSuffix = stringList(paths.specSuffix, 'paths.specSuffix', ['.spec.ts', '.test.ts']);
@@ -180,6 +285,7 @@ export function parseConfig(text: string): Config {
     gates: parseGates(raw.gate),
     commits: {
       subject: optionalString(commits.subject, 'commits.subject'),
+      subjectPattern,
       maxBodyLines,
       bullets: commits.bullets === true,
     },
@@ -189,14 +295,11 @@ export function parseConfig(text: string): Config {
       mayChangeStatus: tracker.mayChangeStatus === true,
     },
     workspace: oneOf(raw.workspace, ['worktree', 'checkout'] as const, 'worktree', 'workspace'),
-    app: {
-      ...app,
-      build: optionalString(app.build, 'app.build'),
-      api: optionalString(app.api, 'app.api'),
-      login: app.login === undefined ? undefined : stringList(app.login, 'app.login', []),
-    },
+    setup: parseSetup(raw.setup),
+    app: parseApp(app),
     guardrails: parseGuardrails(raw.guardrails, { source, specSuffix }),
-    models: section(raw, 'models'),
+    models: parseModels(raw),
+    skills: parseSkills(raw),
   };
 }
 

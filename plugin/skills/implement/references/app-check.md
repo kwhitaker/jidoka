@@ -1,0 +1,67 @@
+# Check it in the app
+
+Read this at step 5, to find the criteria that need data or a role the login does not give. Read it again at step 10, to do the check.
+
+Run `jidoka config` and read `app`. The check does what `app` says. It does not guess.
+
+## Reach the app
+
+Use `app.server`.
+
+**`developer`.** The person runs the dev server.
+
+- Never start a dev server. Never stop the person's server.
+- Open `app.url`.
+- If nothing answers, run `jidoka block "Start the dev server (<url>) so I can check the slice in the app."`
+- A dev server serves the code of the checkout where the person started it. If that checkout is not the slice's worktree, the browser shows the wrong code. Say this in the block message. Ask the person to start the server from the worktree, or to tell you which URL serves it.
+
+**`gate-build`.** The gate leaves a build.
+
+1. Run `cd <worktree> && jidoka check`.
+2. Run `cd <worktree> && jidoka serve <port> [api origin]`.
+3. Use a free port. If `app` gives a port rule, that rule wins.
+4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it.
+
+## Log in
+
+When `app.login` is set, the serve command's login route or the login command gives the session. Use the lowest role that reaches the screen.
+
+Never print, return or store a token or a password. This covers the transcript, the report and the evidence.
+
+When `app.login` is not set:
+
+- Check only the screens that need no login.
+- For a criterion behind a login, write "by hand: <role>" if the plan chose that.
+- Otherwise run `jidoka block` and ask how to log in.
+- Never type the person's own credentials.
+
+## Browser
+
+Use only jidoka's `browser` MCP server. It is headless and keeps its profile in memory, so several slices can each run one. Never use another browser server. Those belong to the person.
+
+Close the browser when the captures are done.
+
+## Captures
+
+Make captures for each criterion that `screen` decides.
+
+- Make one capture for each entry in `app.captures`. An entry is a set of variant values, for example a theme and a locale.
+- With `app.captures` empty, make one capture for each criterion.
+- Name each file `evidence/<criterion number>-<what it shows>-<variant values joined by dashes>.png`. Save it under `$(jidoka dir)/evidence/`.
+- To switch a variant, follow `app.howTo` when it has text. Otherwise find the app's own switch: a settings control, a URL parameter, or a stored preference. Write in the report how you used it.
+- Do not change the operating system colour scheme, unless the app follows it.
+
+A capture is evidence only when a person who follows the report's steps reaches the same screen.
+
+## Test data
+
+- Create data only through the app, or through the repo's documented seed or fixture route.
+- Create it only under the test login. Never create it in a shared or production system.
+- List each record you create under Deviations in the report.
+- Delete each record before you stop, unless the person said to keep it.
+
+## A gap in the config
+
+Sometimes the config cannot do what a criterion needs. Examples: there is no login, no switch for a variant, or no way to reach a state.
+
+Write each gap in the report under "For review, not blocking", as a config gap. Say what is missing. The person can then fill `app` in the config.

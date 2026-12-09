@@ -112,6 +112,10 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     if (prefix !== undefined && !subject.startsWith(prefix)) {
       problems.push(`${short}: the subject must start with '${prefix}' (it is: ${subject})`);
     }
+    const pattern = config.commits.subjectPattern;
+    if (pattern !== undefined && !new RegExp(pattern).test(subject)) {
+      problems.push(`${short}: the subject must match /${pattern}/ (it is: ${subject})`);
+    }
     if (message.length >= 2 && /\S/.test(message[1] ?? '')) {
       problems.push(`${short}: line 2 must be blank; the body runs into the subject`);
     }

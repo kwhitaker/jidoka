@@ -7,6 +7,8 @@ import { allow, block, moveBase, newSlice, note, start, step } from './commands/
 import { doctor } from './commands/doctor.ts';
 import { guardrails } from './commands/guardrails.ts';
 import { hook } from './commands/hook.ts';
+import { install } from './commands/install.ts';
+import { config, rules } from './commands/project.ts';
 import { serve } from './commands/serve.ts';
 import { red, test } from './commands/tests.ts';
 
@@ -41,7 +43,12 @@ All slices
   doctor [--base <branch>] [--skip-machine]
                               check this machine and this repo's guardrails; refuses on any MISS
   guardrails init [--repo]    draft the missing guardrails in the user config folder (or .jidoka/)
-  path <root|templates|skill> print where the plugin keeps these
+  rules [--for <path>...]     the guardrail files a slice loads here, one per line
+  config                      the resolved project config and user settings, as JSON
+  install --tool claude-code [--requirements-skill <name>]
+                              register the plugin with the tool and put the ${NAME} command on the PATH
+  path <root|templates|skill|guardrails>
+                              print where the plugin keeps these
   hook <kind> < event.json    the hook decision for one normalised event (for adapters)
 `;
 
@@ -71,6 +78,9 @@ const COMMANDS: Record<string, Command> = {
   hook,
   doctor,
   guardrails,
+  rules,
+  config,
+  install,
 };
 
 async function main(argv: string[]): Promise<number> {

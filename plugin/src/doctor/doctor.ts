@@ -4,9 +4,10 @@ import { ConfigError, loadConfig, type LoadedConfig } from '../config.ts';
 import { topLevel } from '../git.ts';
 import { GUARDRAILS_DIR, type Waiver } from '../guardrails.ts';
 import { NAME } from '../name.ts';
+import { loadSettings, resolvedSkills, settingsFile } from '../settings.ts';
 import { machineChecks } from './machine.ts';
 import { findBase, readinessChecks } from './readiness.ts';
-import { miss, ok, type Emit, type Row } from './rows.ts';
+import { miss, note, ok, type Emit, type Row } from './rows.ts';
 
 export type DoctorOptions = { cwd: string; base?: string; machine: boolean };
 
@@ -24,6 +25,28 @@ function loadFor(repo: string, emit: Emit): LoadedConfig | undefined {
   }
 }
 
+// The person's own skills for optional steps. A missing one is never a MISS: the skill has a
+// built-in pass for each.
+function skillRows(loaded: LoadedConfig, emit: Emit): void {
+  let requirements: string | undefined;
+  try {
+    requirements = resolvedSkills(loaded.config, loadSettings()).requirements;
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    emit(miss('settings', ...error.message.split('\n')));
+    return;
+  }
+  emit(
+    requirements
+      ? ok(`requirements skill: ${requirements}`)
+      : note(
+          'requirements skill',
+          'None named, so the skill runs its own short requirements pass. To name one of yours:',
+          `${NAME} install --tool claude-code --requirements-skill <name>, or "skills": { "requirements": "<name>" } in ${settingsFile()}`,
+        ),
+  );
+}
+
 function repoChecks(repo: string | undefined, base: string | undefined, emit: Emit): Waiver[] {
   if (!repo) {
     emit(miss('repo', `Run ${NAME} doctor inside a checkout of the repo the slices will change`));
@@ -35,6 +58,7 @@ function repoChecks(repo: string | undefined, base: string | undefined, emit: Em
   emit(found ? ok(`base: ${found.ref} (${found.commit.slice(0, 10)})`) : miss('base', base ? `${base} is not a commit here` : 'No origin HEAD, main or master here; pass --base <branch>'));
   readinessChecks({ repo, config: loaded.config, configDir: loaded.dir, base: found, emit });
   emit(ok(`generic rules: ${GUARDRAILS_DIR}`));
+  skillRows(loaded, emit);
   return loaded.config.guardrails.waivers;
 }
 

@@ -1,23 +1,16 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { NAME, envValue } from './name.ts';
+import { NAME } from './name.ts';
+import { stateHomeFor } from './state-home.ts';
 
 export const PLUGIN_ROOT = resolve(import.meta.dirname, '..');
 export const SRC = join(PLUGIN_ROOT, 'src');
 export const TEMPLATES = join(PLUGIN_ROOT, 'templates');
 
 export function stateHome(): string {
-  const override = envValue('HOME');
-  if (override) {
-    return resolve(override);
-  }
-  if (process.platform === 'win32') {
-    const local = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local');
-    return join(local, NAME);
-  }
-  const xdg = process.env.XDG_STATE_HOME;
-  return join(xdg ? xdg : join(homedir(), '.local', 'state'), NAME);
+  const get = (key: string): string | undefined => process.env[key] || undefined;
+  return resolve(stateHomeFor(get, process.platform === 'win32', homedir()));
 }
 
 export function activeDir(): string {

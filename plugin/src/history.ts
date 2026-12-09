@@ -88,17 +88,9 @@ export function appendHistory(
   appendLine(path, cells.join('\t'));
 }
 
-export function failsInARow(historyText: string): number {
-  const lines = historyText.split('\n').filter((line) => line !== '');
-  let count = 0;
-  for (const line of lines.slice(1).reverse()) {
-    if (line.split('\t')[2] !== 'fail') {
-      break;
-    }
-    count += 1;
-  }
-  return count;
-}
+import { failsInARow } from './text.ts';
+
+export { failsInARow };
 
 export function fails(sliceDir: string): number {
   return failsInARow(readText(historyPath(sliceDir)));
