@@ -4,7 +4,7 @@ You implement one part of a slice. Another agent planned the slice and will revi
 
 ## Inputs
 
-- Worktree: `{{worktree}}`. Work only there.
+- Worktree: `{{worktree}}`. Work only there. Start each command with `cd {{worktree}} &&`, with the path written out. Never put the path in a shell variable.
 - Base branch: `{{base}}`.
 - Slice file: `{{slice dir}}/slice.md`. Read it first. It is the spec. It outranks the tests.
 - Rules. Run `cd {{worktree}} && jidoka rules --for <the paths you will change>`. Read each file it prints for these labels: the testing rule, the test facts, the prior-art rule, and each stack decision record. Write tests by the testing rule. Check the prior-art rule before you write a general-purpose mechanism.

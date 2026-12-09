@@ -20,7 +20,7 @@ A slice is one issue, on one named branch, in its own workspace. A turn-end hook
 
 ## Running commands
 
-- **Start every `jidoka` and `git` command, and every package-manager command, with `cd <worktree> &&`.** A `cd` in one shell call does not carry to the next call. `jidoka` finds the slice from the folder of that one call.
+- **Start every `jidoka` and `git` command, and every package-manager command, with `cd <worktree> &&`.** A `cd` in one shell call does not carry to the next call. `jidoka` finds the slice from the folder of that one call. Write the worktree path out in full. Never put it in a shell variable: a hook that reads the command cannot expand the variable, and it may refuse the command.
 - **Long commands.** `jidoka check`, `jidoka red`, `jidoka test` and installs can take minutes. The test commands also wait while another slice holds the machine's test lock. Give each a 10-minute timeout, or run it in the background and wait for it to finish.
 
 ## Invocation
@@ -87,7 +87,7 @@ Done when `slice.md` has no `{{` placeholder and each criterion has a source and
 - for each mechanism the change needs, its source under the prior-art rule;
 - each criterion that needs data or a role the in-app login does not have (`references/fit.md` says how to choose).
 
-Done when the person approved the plan or changed it.
+Done when the person said yes to the plan, or changed it and said yes to the change. An answer to a question in the plan is not a yes. If the person answered only questions, show the plan with the answers in it and ask again.
 
 **6. Start.** Run `cd <worktree> && jidoka start --session <id>`. Done when it says the gate is on.
 
