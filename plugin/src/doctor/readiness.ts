@@ -3,7 +3,9 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
+import { resolveCommand } from '../app-config.ts';
 import { ALWAYS_GUARDED, type Config } from '../config.ts';
+import { isFile } from '../files.ts';
 import { git, gitLines, gitOk, gitOut } from '../git.ts';
 import {
   COMMAND_NAMES,
@@ -267,6 +269,34 @@ function fileRows(context: Readiness): void {
   ]);
 }
 
+// The stack start: the files a new worktree copies, the API check, and the dev server ports. Each
+// row shows only when the config uses it. The API check is cheap and changes nothing, so it runs.
+function stackRows(context: Readiness): void {
+  const { config, repo, configDir, emit } = context;
+  if (config.copy.length > 0) {
+    const problems = config.copy.flatMap((path) => {
+      if (git(repo, ['check-ignore', '--quiet', '--', path]).status !== 0) return [`${path} is not ignored by git, so a slice could commit it`];
+      return isFile(join(repo, path)) ? [] : [`${path} does not exist in this checkout, so ${NAME} setup cannot copy it`];
+    });
+    emit(problems.length === 0 ? ok(`copy: ${config.copy.join(', ')}`) : miss('copy', ...problems));
+  }
+  const api = config.app.api;
+  if (api?.start) {
+    const what = `api: ${api.url}, started with ${api.start.join(' ')}`;
+    if (!api.check) {
+      emit(note(what, 'app.api has no check, so nothing confirms that the API uses this machine\'s services before a start'));
+    } else {
+      const result = run(resolveCommand(api.check, configDir), repo);
+      emit(result.status === 0 ? ok(what, ['check passes']) : miss(what, `app.api.check exited ${result.status}. Its last output:`, ...tail(result.output)));
+    }
+  } else if (api) {
+    emit(note(`api: ${api.url}`, `app.api has no start command, so the person starts the API before the in-app check`));
+  }
+  if (config.app.server === 'dev-server' && config.app.dev) {
+    emit(ok(`dev server: one per slice, on ports ${config.app.dev.ports.join(', ')}`));
+  }
+}
+
 function optionalRows(context: Readiness): void {
   context.emit(optionalRuleRow(context, 'decisionRecords', 'decision-record rules'));
   context.emit(optionalRuleRow(context, 'enforcement', 'enforcement ladder'));
@@ -277,6 +307,7 @@ export function readinessChecks(context: Readiness): void {
   emitRows(context, [['suppressions', 'suppressions', () => suppressionRow(context)]]);
   fileRows(context);
   emitRows(context, [['login', 'login', () => loginRow(context)]]);
+  stackRows(context);
   optionalRows(context);
 }
 

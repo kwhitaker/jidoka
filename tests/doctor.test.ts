@@ -69,8 +69,9 @@ class Project {
 
   // A config that passes every row; each key of `guardrails` replaces the default, and undefined
   // removes it.
-  config(overrides: { guardrails?: Json; paths?: Json; app?: Json } = {}): void {
+  config(overrides: { guardrails?: Json; paths?: Json; app?: Json; copy?: string[] } = {}): void {
     const config = {
+      ...(overrides.copy ? { copy: overrides.copy } : {}),
       gate: 'gate.ts',
       paths: { guarded: ['package-lock.json'], ...overrides.paths },
       app: overrides.app ?? {},
@@ -656,6 +657,48 @@ describe('doctor: paths that always block', () => {
     const run = project.readiness();
     assert.match(detailOf(assertRow(run, 'paths that always block', 'waived')), /nothing risky here/);
     assertNoMiss(run);
+  });
+});
+
+describe('doctor: the stack start', () => {
+  let project: Project;
+
+  beforeEach(() => {
+    project = new Project();
+    project.commit('Ignore the env file', { '.gitignore': '.env\n' });
+    write(join(project.repo, '.env'), 'KEY=1\n');
+  });
+
+  afterEach(() => {
+    project.cleanup();
+  });
+
+  it('passes the copy row for an ignored file that exists, and misses a tracked or missing one', () => {
+    project.config({ copy: ['.env'] });
+    assertRow(project.readiness(), 'copy', 'ok');
+    project.config({ copy: ['README.md', 'other.env'] });
+    const found = assertRow(project.readiness(), 'copy', 'MISS');
+    assert.match(detailOf(found), /README\.md is not ignored/);
+  });
+
+  it('runs app.api.check in the checkout and misses when it fails', () => {
+    const api = { url: 'http://localhost:1', start: ['api'] };
+    project.config({ app: { api: { ...api, check: PASS } } });
+    assertRow(project.readiness(), 'api', 'ok');
+    project.config({ app: { api: { ...api, check: FAIL } } });
+    assert.match(detailOf(assertRow(project.readiness(), 'api', 'MISS')), /boom/);
+  });
+
+  it('notes an API without a check, or without a start command', () => {
+    project.config({ app: { api: { url: 'http://localhost:1', start: ['api'] } } });
+    assertRow(project.readiness(), 'api', 'note');
+    project.config({ app: { api: 'http://localhost:1' } });
+    assert.match(detailOf(assertRow(project.readiness(), 'api', 'note')), /person starts the API/);
+  });
+
+  it('lists the dev server ports', () => {
+    project.config({ app: { server: 'dev-server', dev: { command: ['vite', '--port', '{port}'], ports: [4174, 4175] } } });
+    assert.match(assertRow(project.readiness(), 'dev server', 'ok').what, /4174, 4175/);
   });
 });
 
