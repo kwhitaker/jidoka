@@ -1,0 +1,91 @@
+import { NAME } from './name.ts';
+import { CliError, type Command, say, warn } from './commands/common.ts';
+import { check } from './commands/check.ts';
+import { abandon, done, prune, reference } from './commands/finish.ts';
+import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
+import { allow, block, moveBase, newSlice, note, start, step } from './commands/lifecycle.ts';
+import { hook } from './commands/hook.ts';
+import { serve } from './commands/serve.ts';
+import { red, test } from './commands/tests.ts';
+
+const USAGE = `${NAME}: run one issue as a gated slice. The skill says when to run each command.
+
+One slice (run inside its worktree)
+  new <id> --base <branch> --session <id|hook> [--gate <name>]
+                              register the worktree and the session; the state starts as planning
+  start [--session <id|hook>] turn the gate on (and register a new session after a restart)
+  step <n> [name]             record the step of the skill you are on
+  note "<text>"               record what you do now; the status line shows it
+  red <spec> "<test>"...      run one spec; record each named test that fails on an assertion
+  test <spec>                 run one spec under the test lock; record nothing
+  check [--force]             run the gate
+  block "<what you need>"     turn the gate off and record why
+  base <branch>               move the slice's commits onto a new base and record it
+  allow <file>                (the person only) let the slice change a file the gate guards
+  serve <port> [api origin]   serve the gate's build on a port
+  ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
+  evidence [--open]           write the evidence page and print its file URL
+  evidence --auto-open        the same, and open it only if ${NAME.toUpperCase()}_OPEN_EVIDENCE=1
+  elapsed [--steps]           time so far: agent time, time waiting on you, and time blocked
+  dir                         print the slice's state folder
+
+All slices
+  status                      every active slice, its gate result and where it is served
+  line [--color] [--session <id>] [path]
+                              one line on what a slice does now
+  done <id> [--worktree] [--delete-evidence]   stop the server and archive the slice
+  abandon <id>                turn the gate off and archive a slice that will not finish
+  prune [--older-than <days>] [--yes]          list or delete old archives
+  path <root|templates|skill> print where the plugin keeps these
+  hook <kind> < event.json    the hook decision for one normalised event (for adapters)
+`;
+
+const COMMANDS: Record<string, Command> = {
+  new: newSlice,
+  start,
+  allow,
+  base: moveBase,
+  step,
+  note,
+  block,
+  red,
+  test,
+  check,
+  serve,
+  ref: reference,
+  evidence,
+  status,
+  line,
+  done,
+  abandon,
+  prune,
+  elapsed,
+  dir,
+  find,
+  path,
+  hook,
+};
+
+async function main(argv: string[]): Promise<number> {
+  const [name = '', ...rest] = argv;
+  if (name === '' || name === 'help' || name === '-h' || name === '--help') {
+    say(USAGE);
+    return 0;
+  }
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!command) {
+    warn(USAGE);
+    return 1;
+  }
+  try {
+    return (await command(rest)) ?? 0;
+  } catch (error) {
+    if (error instanceof CliError) {
+      warn(`${NAME}: ${error.message}`);
+      return 1;
+    }
+    throw error;
+  }
+}
+
+process.exitCode = await main(process.argv.slice(2));

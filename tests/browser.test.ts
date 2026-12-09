@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { chmodSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+
+import { removeDir, SRC, tempDir, write } from './helpers.ts';
+
+describe('find browser', () => {
+  let root: string;
+  let env: NodeJS.ProcessEnv;
+
+  beforeEach(() => {
+    root = tempDir();
+    env = {
+      ...process.env,
+      HOME: root,
+      USERPROFILE: root,
+      PLAYWRIGHT_BROWSERS_PATH: join(root, 'pw'),
+    };
+    if (process.platform === 'win32') env.LOCALAPPDATA = join(root, 'local');
+    delete env.JIDOKA_CHROMIUM;
+  });
+
+  afterEach(() => removeDir(root));
+
+  function chromium(revision: number): string {
+    const build = join(root, 'pw', `chromium-${revision}`);
+    const relative =
+      process.platform === 'win32'
+        ? ['chrome-win64', 'chrome.exe']
+        : process.platform === 'darwin'
+          ? ['chrome-mac-arm64', 'Chromium.app', 'Contents', 'MacOS', 'Chromium']
+          : ['chrome-linux64', 'chrome'];
+    const path = join(build, ...relative);
+    write(path, '');
+    chmodSync(path, 0o755);
+    return path;
+  }
+
+  function find(overrides: NodeJS.ProcessEnv = {}): string {
+    const result = spawnSync(process.execPath, [join(SRC, 'browser.ts'), '--find-browser'], {
+      encoding: 'utf8',
+      env: { ...env, ...overrides },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  }
+
+  it('the newest playwright chromium wins', () => {
+    chromium(999);
+    const newest = chromium(1255);
+    assert.equal(find(), newest);
+  });
+
+  it('the chromium override wins over the cache', () => {
+    chromium(1255);
+    assert.equal(find({ JIDOKA_CHROMIUM: '/opt/chromium' }), '/opt/chromium');
+  });
+
+  it('nothing is printed without a browser', () => {
+    assert.equal(find(), '');
+  });
+});

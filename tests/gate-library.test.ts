@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+
+import { parseConfig } from '../plugin/src/config.ts';
+import type { GateSlice } from '../plugin/src/gate/api.ts';
+import { createLibrary } from '../plugin/src/gate/library.ts';
+import { fakeCommand, git, removeDir, tempDir, withPath, write } from './helpers.ts';
+
+const SCSS = 'src/ui/a/a.component.scss';
+
+function configWith(extra: Record<string, unknown> = {}): ReturnType<typeof parseConfig> {
+  return parseConfig(
+    JSON.stringify({ gate: [{ check: 'cleanTree' }], paths: { source: 'src' }, ...extra }),
+  );
+}
+
+describe('gate library', () => {
+  let root: string;
+  let repo: string;
+  let sliceDir: string;
+  let base: string;
+
+  beforeEach(() => {
+    root = tempDir();
+    repo = join(root, 'repo');
+    sliceDir = join(root, 'slice');
+    git(root, 'init', '-q', 'repo');
+    write(join(repo, 'README.md'), 'base\n');
+    commit('base');
+    base = git(repo, 'rev-parse', 'HEAD').trim();
+  });
+
+  afterEach(() => removeDir(root));
+
+  function commit(message: string): void {
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', message);
+  }
+
+  function sliceFor(config = configWith(), id = 'ab-12'): GateSlice {
+    const changed = git(repo, 'diff', '--name-only', '--diff-filter=ACMR', base, 'HEAD')
+      .split('\n')
+      .filter(Boolean);
+    return { id, dir: sliceDir, worktree: repo, base, mergeBase: base, changed, config, configDir: root };
+  }
+
+  it('style lint runs the repo stylelint on the changed files when a config exists', async () => {
+    write(join(repo, 'pnpm-lock.yaml'), '');
+    write(join(repo, 'stylelint.config.mjs'), 'export default {};\n');
+    commit('lockfile');
+    base = git(repo, 'rev-parse', 'HEAD').trim();
+    write(join(repo, SCSS), '.title {\n  margin: 0;\n}\n');
+    commit('scss');
+    const bin = join(root, 'bin');
+    fakeCommand(
+      bin,
+      'pnpm',
+      'console.log("stylelint ran on: " + process.argv.slice(4).join(" "));\nprocess.exit(2);\n',
+    );
+    const result = await withPathEnv(bin, () => createLibrary(sliceFor()).styleLint({ root: 'src/ui' }));
+    assert.equal(result.passed, false);
+    assert.ok(result.lines.includes(`stylelint ran on: ${SCSS}`), result.lines.join('\n'));
+  });
+
+  it('style lint passes with a note when the repo has no stylelint config', async () => {
+    write(join(repo, SCSS), '.title {\n  margin: 0;\n}\n');
+    commit('scss');
+    const result = await createLibrary(sliceFor()).styleLint({ root: 'src/ui' });
+    assert.equal(result.passed, true);
+    assert.match(result.lines.join('\n'), /no stylelint config/i);
+  });
+
+  describe('commit messages', () => {
+    const subject = { commits: { subject: '{KEY}: ', maxBodyLines: 3 } };
+
+    function check(message: string, extra: Record<string, unknown> = subject) {
+      write(join(repo, 'a.txt'), `${message}\n`);
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', message);
+      return createLibrary(sliceFor(configWith(extra))).commitMessages();
+    }
+
+    it('passes a subject with the key prefix', () => {
+      assert.equal(check('AB-12: add a thing').passed, true);
+    });
+
+    it('fails a subject without the key prefix', () => {
+      const result = check('add a thing');
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /must start with 'AB-12: '/);
+    });
+
+    it('fails a body longer than maxBodyLines', () => {
+      const result = check('AB-12: add a thing\n\none\ntwo\nthree\nfour');
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /4 lines; the limit is 3/);
+    });
+
+    it('fails a bullet list in the body', () => {
+      const result = check('AB-12: add a thing\n\n- one');
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /bullet/);
+    });
+
+    it('allows bullets when the config allows them', () => {
+      const extra = { commits: { subject: '{KEY}: ', bullets: true } };
+      assert.equal(check('AB-12: add a thing\n\n- one', extra).passed, true);
+    });
+  });
+
+  describe('config changes', () => {
+    const guarded = { paths: { source: 'src', guarded: ['vitest.config.*'] } };
+
+    beforeEach(() => {
+      write(join(repo, 'vitest.config.ts'), 'export default {};\n');
+      commit('config');
+      base = git(repo, 'rev-parse', 'HEAD').trim();
+      write(join(repo, 'vitest.config.ts'), 'export default { test: {} };\n');
+      commit('change config');
+    });
+
+    it('fails a changed guarded file, then passes once it is allowed', () => {
+      const lib = createLibrary(sliceFor(configWith(guarded)));
+      const result = lib.noConfigChanges();
+      assert.equal(result.passed, false);
+      assert.ok(result.lines.includes('  vitest.config.ts'), result.lines.join('\n'));
+      write(join(sliceDir, 'allowed-config'), 'vitest.config.ts\n');
+      assert.equal(lib.noConfigChanges().passed, true);
+    });
+  });
+
+  describe('report', () => {
+    const lib = (): ReturnType<typeof createLibrary> => createLibrary(sliceFor());
+
+    it('fails while a TODO is left', () => {
+      write(join(sliceDir, 'report.md'), 'Comments added: 0\nTODO write this\n');
+      const result = lib().reportWritten();
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /TODO placeholders/);
+    });
+
+    it('fails when a named evidence file is missing', () => {
+      write(join(sliceDir, 'report.md'), 'Comments added: 0\nSee evidence/shot.png\n');
+      const result = lib().reportWritten();
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /evidence\/shot\.png/);
+    });
+
+    it('passes a complete report', () => {
+      write(join(sliceDir, 'report.md'), 'Comments added: 1\nSee evidence/shot.png\n');
+      write(join(sliceDir, 'comments-added.txt'), 'OK   a.ts:1: why\n');
+      write(join(sliceDir, 'evidence', 'shot.png'), 'png');
+      assert.equal(lib().reportWritten().passed, true);
+    });
+  });
+
+  it('test count not lower fails when a test is removed', () => {
+    write(join(repo, 'src/a.test.ts'), "it('one', () => {});\nit('two', () => {});\n");
+    commit('tests');
+    base = git(repo, 'rev-parse', 'HEAD').trim();
+    write(join(repo, 'src/a.test.ts'), "it('one', () => {});\n");
+    commit('remove a test');
+    const result = createLibrary(sliceFor()).testCountNotLower();
+    assert.equal(result.passed, false);
+    assert.equal(result.lines[0], 'test cases at base: 2, now: 1');
+  });
+});
+
+async function withPathEnv<T>(bin: string, action: () => Promise<T>): Promise<T> {
+  const saved = { ...process.env };
+  const next = withPath(bin);
+  for (const [key, value] of Object.entries(next)) {
+    if (value !== undefined) process.env[key] = value;
+  }
+  try {
+    return await action();
+  } finally {
+    for (const key of Object.keys(next)) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+}

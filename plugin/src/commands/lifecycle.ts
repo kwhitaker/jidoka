@@ -1,0 +1,241 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { ConfigError, DEFAULT_GATE, loadConfig } from '../config.ts';
+import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
+import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
+import { NAME } from '../name.ts';
+import { notify } from '../notify.ts';
+import { activeDir, TEMPLATES } from '../paths.ts';
+import {
+  FIRST_SLICE_STEP,
+  LAST_STEP,
+  SESSION_FROM_HOOK,
+  STEP_NAMES,
+  addSession,
+  file,
+  findSlice,
+  hasPendingClaim,
+  markSeen,
+  sessionsOf,
+  setPendingClaim,
+  setState,
+  sliceId,
+} from '../slice.ts';
+import { fail, neededSlice, parseOptions, say, warnUnregistered } from './common.ts';
+import { writePruneHint } from './finish.ts';
+
+function checkSessionValue(session: string): void {
+  if (session.includes('${') || session.includes('$(') || session.trim() === '') {
+    fail(`--session got '${session}'; pass the session id itself, or '${SESSION_FROM_HOOK}'`);
+  }
+}
+
+// Registers the session, or arms a claim that the next hook event of this repo takes.
+function register(dir: string, worktree: string, session: string): void {
+  if (session === SESSION_FROM_HOOK) {
+    setPendingClaim(dir, worktree);
+    say(`registration pending: the next ${NAME} hook event from this repository registers its session`);
+  } else {
+    addSession(dir, session);
+  }
+  markSeen(dir);
+}
+
+function repoSlug(worktree: string): string {
+  const origin = git(worktree, ['remote', 'get-url', 'origin']);
+  if (origin.status !== 0) {
+    return '';
+  }
+  return origin.stdout
+    .trim()
+    .replace(/^(https?:\/\/[^/]+\/|[^@]+@[^:]+:)/, '')
+    .replace(/\.git$/, '');
+}
+
+function fillTemplate(text: string, values: Record<string, string>): string {
+  let result = text;
+  for (const [key, value] of Object.entries(values)) {
+    result = result.replaceAll(`{{${key}}}`, value);
+  }
+  return result;
+}
+
+export function newSlice(args: string[]): void {
+  const { positional, values } = parseOptions(args, ['--gate', '--base', '--session', '--worktree']);
+  const id = positional[0] ?? '';
+  const base = values.get('--base') ?? '';
+  const session = values.get('--session') ?? '';
+  if (!id || !base || !session || positional.length > 1) {
+    fail(
+      `usage: ${NAME} new <id> --base <branch> --session <session id | ${SESSION_FROM_HOOK}> [--gate <name>] [--worktree <path>]`,
+    );
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+    fail(`slice id '${id}' must be letters, digits, dots, dashes or underscores`);
+  }
+  checkSessionValue(session);
+  const worktree = topLevel(values.get('--worktree') ?? process.cwd());
+  if (!worktree) {
+    fail(`${values.get('--worktree') ?? process.cwd()} is not a git worktree`);
+  }
+  let loaded;
+  try {
+    loaded = loadConfig(worktree);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      fail(error.message);
+    }
+    throw error;
+  }
+  const gate = values.get('--gate') ?? DEFAULT_GATE;
+  if (!loaded.config.gates[gate]) {
+    fail(`the config has no gate named '${gate}'. Gates: ${Object.keys(loaded.config.gates).join(', ')}`);
+  }
+  const main = mainCheckout(worktree);
+  if (loaded.config.workspace === 'worktree' && main && samePath(worktree, main)) {
+    fail(`${worktree} is the main checkout; a slice needs its own worktree`);
+  }
+  if (!gitOk(worktree, ['rev-parse', '--verify', '--quiet', base])) {
+    fail(`base ${base} does not exist in ${worktree}`);
+  }
+  if (findSlice(worktree)) {
+    fail(`a slice is already registered for ${worktree}`);
+  }
+  const dir = join(activeDir(), id);
+  if (exists(dir)) {
+    fail(`${dir} already exists`);
+  }
+  mkdirSync(join(dir, 'evidence'), { recursive: true });
+  writeText(file(dir, 'worktree'), `${worktree}\n`);
+  writeText(file(dir, 'gate'), `${gate}\n`);
+  writeText(file(dir, 'base'), `${base}\n`);
+  writeText(file(dir, 'branch'), `${gitOut(worktree, ['branch', '--show-current'])}\n`);
+  const slug = repoSlug(worktree);
+  writeText(file(dir, 'repo'), slug ? `${slug}\n` : '');
+  writeText(file(dir, 'started'), `${epoch()}\n`);
+  register(dir, worktree, session);
+  writeText(file(dir, 'state'), 'planning\n');
+  const stepName = STEP_NAMES[FIRST_SLICE_STEP] ?? '';
+  writeText(file(dir, 'step'), `${FIRST_SLICE_STEP}\t${stepName}\n`);
+  writeText(file(dir, 'steps.log'), `${isoNow()}\t${epoch()}\t${FIRST_SLICE_STEP}\t${stepName}\n`);
+  const template = readText(join(TEMPLATES, 'slice.md'));
+  writeText(file(dir, 'slice.md'), fillTemplate(template, { id, worktree, base, gate }));
+  writeText(file(dir, 'report.md'), readText(join(TEMPLATES, 'report.md')));
+  say(dir);
+  writePruneHint();
+}
+
+export function start(args: string[]): void {
+  const dir = neededSlice();
+  const { values } = parseOptions(args, ['--session']);
+  const session = values.get('--session');
+  if (session !== undefined) {
+    checkSessionValue(session);
+    register(dir, readLine(file(dir, 'worktree')), session);
+  }
+  if (sessionsOf(dir).length === 0) {
+    if (hasPendingClaim(dir)) {
+      fail(
+        'no session is registered yet: the pending registration takes effect at the next hook event. ' +
+          `Run any command, then '${NAME} start' again`,
+      );
+    }
+    fail(`no session is registered; run '${NAME} start --session <session id>'`);
+  }
+  if (readText(file(dir, 'slice.md')).includes('{{')) {
+    fail('slice.md still has unfilled {{placeholders}}');
+  }
+  setState(dir, 'running');
+  say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
+}
+
+// Lets the slice change one file the config guard refuses. Only the person runs this.
+export function allow(args: string[]): void {
+  const dir = neededSlice();
+  if (args.length !== 1 || !args[0]) {
+    fail(`usage: ${NAME} allow <path from the worktree root>`);
+  }
+  const path = args[0].replaceAll('\\', '/');
+  const allowed = file(dir, 'allowed-config');
+  if (!readLines(allowed).includes(path)) {
+    appendLine(allowed, path);
+  }
+  say(`the gate now accepts changes to ${path} in this slice`);
+}
+
+// Moves the slice's own commits onto a new base, for example after the issue it waited on landed.
+export function moveBase(args: string[]): void {
+  const dir = neededSlice();
+  if (args.length !== 1 || !args[0]) {
+    fail(`usage: ${NAME} base <new base>`);
+  }
+  const next = args[0];
+  const worktree = readLine(file(dir, 'worktree'));
+  const previous = readLine(file(dir, 'base'));
+  if (!gitOk(worktree, ['rev-parse', '--verify', '--quiet', next])) {
+    fail(`base ${next} does not exist in ${worktree}; run git fetch first`);
+  }
+  if (gitLines(worktree, ['status', '--porcelain']).length > 0) {
+    fail(`commit the work in ${worktree} first`);
+  }
+  if (gitOk(worktree, ['rev-parse', '--verify', '--quiet', '@{upstream}'])) {
+    fail('the slice branch is already pushed; moving it needs a force-push, so ask the person');
+  }
+  const forkPoint = git(worktree, ['merge-base', previous, 'HEAD']);
+  if (forkPoint.status !== 0) {
+    fail(`${previous} and HEAD have no common commit`);
+  }
+  const rebase = git(worktree, ['rebase', '--quiet', '--onto', next, forkPoint.stdout.trim()]);
+  if (rebase.status !== 0) {
+    const conflicts = gitLines(worktree, ['diff', '--name-only', '--diff-filter=U']);
+    git(worktree, ['rebase', '--abort']);
+    if (conflicts.length > 0) {
+      fail(
+        `the slice's commits conflict with ${next} in ${conflicts.join(', ')}; nothing changed. ` +
+          `Run ${NAME} block with the conflict`,
+      );
+    }
+    const said = `${rebase.stdout} ${rebase.stderr}`.replace(/\s+/g, ' ').trim();
+    fail(`git rebase onto ${next} failed; nothing changed. git said: ${said}`);
+  }
+  writeText(file(dir, 'base'), `${next}\n`);
+  say(`the slice is now on ${next} (was ${previous})`);
+}
+
+export function block(args: string[]): void {
+  const dir = neededSlice();
+  if (args.length === 0) {
+    fail(`usage: ${NAME} block <what you need>`);
+  }
+  const why = args.join(' ');
+  setState(dir, 'blocked');
+  appendLine(file(dir, 'blocked.log'), `${isoNow()}  ${why}`);
+  notify('critical', `${sliceId(dir)} needs you`, why);
+  say(`slice marked blocked; the gate will not run until '${NAME} start'`);
+}
+
+export function note(args: string[]): void {
+  const dir = neededSlice();
+  if (args.length === 0) {
+    fail(`usage: ${NAME} note <what you do now>`);
+  }
+  appendLine(file(dir, 'notes.log'), `${isoNow()}  ${args.join(' ')}`);
+}
+
+export function step(args: string[]): void {
+  const dir = neededSlice();
+  warnUnregistered(dir);
+  const n = Number(args[0]);
+  if (!/^\d+$/.test(args[0] ?? '') || n < 1 || n > LAST_STEP) {
+    fail(`usage: ${NAME} step <1-${LAST_STEP}> [name]`);
+  }
+  const stepFile = file(dir, 'step');
+  // The status line reads this file's age as the time on the step, so a repeat must not reset it.
+  if (readLine(stepFile).split('\t')[0] === String(n)) {
+    return;
+  }
+  const name = args[1] ?? STEP_NAMES[n] ?? '';
+  writeText(stepFile, `${n}\t${name}\n`);
+  appendLine(file(dir, 'steps.log'), `${isoNow()}\t${epoch()}\t${n}\t${name}`);
+}

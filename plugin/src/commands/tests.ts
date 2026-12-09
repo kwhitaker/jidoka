@@ -1,0 +1,72 @@
+import { mkdirSync } from 'node:fs';
+
+import { ConfigError, loadConfig } from '../config.ts';
+import { readLine } from '../files.ts';
+import { acquireLock, LOCK_BUSY } from '../lock.ts';
+import { NAME, envValue } from '../name.ts';
+import { stateHome, testLockPath } from '../paths.ts';
+import { recordReds, runOnly, type SpecOptions } from '../red.ts';
+import { loadRunner, testCommand } from '../runners.ts';
+import { file } from '../slice.ts';
+import { fail, neededSlice, say, warnUnregistered } from './common.ts';
+
+async function specOptions(dir: string, spec: string): Promise<SpecOptions> {
+  const worktree = readLine(file(dir, 'worktree'));
+  let loaded;
+  try {
+    loaded = loadConfig(worktree);
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      fail(error.message);
+    }
+    throw error;
+  }
+  const runner = await loadRunner(loaded.config, loaded.dir);
+  return {
+    sliceDir: dir,
+    worktree,
+    spec,
+    source: loaded.config.paths.source,
+    suffixes: loaded.config.paths.specSuffix,
+    runner,
+    command: testCommand(loaded.config, worktree, runner),
+  };
+}
+
+// Test runs take the same lock as the gate: tests with timers fail when the machine is busy.
+async function withTestLock(run: () => Promise<number>): Promise<number> {
+  mkdirSync(stateHome(), { recursive: true });
+  const lock = await acquireLock(testLockPath(), { wait: envValue('LOCK_NOWAIT') !== '1' });
+  if (!lock) {
+    say(`${NAME}: another slice holds the test lock`);
+    return LOCK_BUSY;
+  }
+  try {
+    return await run();
+  } finally {
+    lock.release();
+  }
+}
+
+// Runs one spec file and records a red for each named test that fails on an assertion.
+export async function red(args: string[]): Promise<number> {
+  const dir = neededSlice();
+  warnUnregistered(dir);
+  const [spec, ...names] = args;
+  if (!spec || names.length === 0) {
+    fail(`usage: ${NAME} red <spec path> "<test name>" ["<test name>"...]`);
+  }
+  const options = await specOptions(dir, spec);
+  return withTestLock(() => recordReds({ ...options, names }));
+}
+
+// Runs one spec file under the test lock and records nothing.
+export async function test(args: string[]): Promise<number> {
+  const dir = neededSlice();
+  warnUnregistered(dir);
+  if (args.length !== 1 || !args[0]) {
+    fail(`usage: ${NAME} test <spec path>`);
+  }
+  const options = await specOptions(dir, args[0]);
+  return withTestLock(() => runOnly(options));
+}
