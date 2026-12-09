@@ -1,15 +1,16 @@
 // The user's own settings, for every repo: `settings.json` in the user config folder. It names the
-// person's own skills for optional steps and the model tiers per tool. A repo config may override
-// each key.
+// person's own skills for optional steps and the model tiers per tool, which a repo config may
+// override key by key, and whether the evidence page opens when a slice finishes.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { parseModels, parseSkills, type Config, type Models, type Skills, type Tiers } from './config.ts';
 import { isFile, readText, writeText } from './files.ts';
 import { ConfigError, isObject, type Json, type JsonObject } from './json.ts';
+import { envValue } from './name.ts';
 import { configHome } from './paths.ts';
 
-export type Settings = { skills: Skills; models: Models };
+export type Settings = { skills: Skills; models: Models; openEvidence: boolean };
 
 export function settingsFile(): string {
   return join(configHome(), 'settings.json');
@@ -34,7 +35,10 @@ function readRaw(path: string): JsonObject {
 export function loadSettings(path = settingsFile()): Settings {
   const raw = readRaw(path);
   try {
-    return { skills: parseSkills(raw), models: parseModels(raw) };
+    if (raw.openEvidence !== undefined && typeof raw.openEvidence !== 'boolean') {
+      throw new ConfigError('openEvidence must be true or false');
+    }
+    return { skills: parseSkills(raw), models: parseModels(raw), openEvidence: raw.openEvidence === true };
   } catch (error) {
     if (error instanceof ConfigError) {
       throw new ConfigError(`${path}: ${error.message}`);
@@ -67,4 +71,23 @@ export function resolvedSkills(config: Pick<Config, 'skills'>, settings: Setting
 
 export function resolvedTiers(tool: string, config: Pick<Config, 'models'>, settings: Settings): Tiers {
   return { ...defined(settings.models[tool] ?? {}), ...defined(config.models[tool] ?? {}) };
+}
+
+// Off unless the settings turn it on, because parallel slices must not pull the person's focus.
+// The environment value, 1 or 0, wins for one session.
+export function opensEvidence(settings: Pick<Settings, 'openEvidence'>): boolean {
+  const value = envValue('OPEN_EVIDENCE');
+  if (value === '1') return true;
+  if (value === '0') return false;
+  return settings.openEvidence;
+}
+
+// The setting, or false with the reason when the settings file cannot be read.
+export function opensEvidenceNow(): { open: boolean; problem?: string } {
+  try {
+    return { open: opensEvidence(loadSettings()) };
+  } catch (error) {
+    if (error instanceof ConfigError) return { open: opensEvidence({ openEvidence: false }), problem: error.message };
+    throw error;
+  }
 }

@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import { ConfigError, parseConfig } from '../plugin/src/config.ts';
-import { loadSettings, resolvedSkills, resolvedTiers, setSkill, type Settings } from '../plugin/src/settings.ts';
+import { loadSettings, opensEvidence, resolvedSkills, resolvedTiers, setSkill, type Settings } from '../plugin/src/settings.ts';
 import { GIT_IDENTITY, PLUGIN, SRC, git, read, removeDir, tempDir, write } from './helpers.ts';
 
 const CLI = join(SRC, 'cli.ts');
@@ -29,7 +29,14 @@ describe('settings file', () => {
   afterEach(() => removeDir(dir));
 
   it('gives empty skills and models for a missing file', () => {
-    assert.deepEqual(loadSettings(file), { skills: { requirements: undefined, extraReview: undefined }, models: {} });
+    assert.deepEqual(loadSettings(file), { skills: { requirements: undefined, extraReview: undefined }, models: {}, openEvidence: false });
+  });
+
+  it('reads openEvidence, and refuses a value that is not true or false', () => {
+    write(file, JSON.stringify({ openEvidence: true }));
+    assert.equal(loadSettings(file).openEvidence, true);
+    write(file, JSON.stringify({ openEvidence: 'yes' }));
+    assert.throws(() => loadSettings(file), (error: unknown) => error instanceof ConfigError && /openEvidence/.test(error.message));
   });
 
   it('refuses bad JSON and names the file', () => {
@@ -59,10 +66,35 @@ describe('settings file', () => {
   });
 });
 
+describe('opening the evidence page', () => {
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.JIDOKA_OPEN_EVIDENCE;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.JIDOKA_OPEN_EVIDENCE;
+    else process.env.JIDOKA_OPEN_EVIDENCE = saved;
+  });
+
+  it('follows the setting when the environment value is not set', () => {
+    delete process.env.JIDOKA_OPEN_EVIDENCE;
+    assert.equal(opensEvidence({ openEvidence: false }), false);
+    assert.equal(opensEvidence({ openEvidence: true }), true);
+  });
+
+  it('lets the environment value win for one session', () => {
+    process.env.JIDOKA_OPEN_EVIDENCE = '1';
+    assert.equal(opensEvidence({ openEvidence: false }), true);
+    process.env.JIDOKA_OPEN_EVIDENCE = '0';
+    assert.equal(opensEvidence({ openEvidence: true }), false);
+  });
+});
+
 describe('resolving skills and tiers', () => {
   const settings: Settings = {
     skills: { requirements: 'user:req', extraReview: 'user:review' },
     models: { 'claude-code': { fast: 'haiku', strong: 'opus' } },
+    openEvidence: false,
   };
 
   it('lets the repo config win key by key', () => {

@@ -33,7 +33,7 @@ If you fix a wrong spec, add a note line to `tdd.log` that says what was wrong.
 ## Rules
 
 - **Never delete, skip or weaken a spec to get past an error.** If a spec does not compile because of the unit's types, fix the unit. If you cannot, stop and report. A criterion with no spec is a failure of the slice, even when everything else is green.
-- **Stop and report** when a criterion and a test disagree, when a criterion is ambiguous, or when the work needs any of these: a path outside the slice file's scope, a guarded path, a new dependency, an API change, a schema change. Do not choose for yourself.
+- **Ask at the end.** You need a decision when a criterion and a test disagree, when a criterion is ambiguous, or when the work needs any of these: a path outside the slice file's scope, a guarded path, a new dependency, an API change, a schema change. Do not choose for yourself. Record the question with `cd {{worktree}} && jidoka note "QUESTION: <the question>"`. Go on with the work that does not depend on the answer, such as other criteria and other groups in your part. Stop only when no work is left that does not depend on an open question. Ask all your questions once, in the final report.
 - **Commit each group** when its specs pass, before you start the next group: `cd {{worktree}} && git commit -F <file>`. A commit is the only progress that survives if you are stopped.
 - **Type, lint and build checks.** Run them once, after your last group's specs pass and before its commit. Use the commands that the repo's agent instructions name, or that the gate in `jidoka config` lists. Between groups, `jidoka red` and `jidoka test` are enough. The gate runs every check again later.
 - **Commit messages.** Run `cd {{worktree}} && jidoka config` and read `commits`.
@@ -48,7 +48,7 @@ If you fix a wrong spec, add a note line to `tdd.log` that says what was wrong.
   - Never use `!important`. Never write a selector that reaches inside another component and breaks its style boundary.
 - **Comments.** The default is none. Add one only when the reason for the code is not visible in the code. The rubric is `comment-rubric.md` in the templates folder (`jidoka path templates`). Read it before you add a comment.
 - **Run specs only through `jidoka red` and `jidoka test <spec>`.** Run each as `cd {{worktree}} && jidoka …` with a 10-minute timeout. Both take the machine's test lock, so your run does not overlap another slice's run. A test that depends on timing can fail while the machine is under load.
-- **The same failure three times.** Suppose one spec fails in three runs in a row, with code changes between the runs. Stop changing code. Run `jidoka path skill` and read `references/known-fixes.md` in that folder. If no entry fits, stop and report the spec, the error, and each change you tried.
+- **The same failure three times.** Suppose one spec fails in three runs in a row, with code changes between the runs. Stop changing code. Run `jidoka path skill` and read `references/known-fixes.md` in that folder. If no entry fits, record it the same way: run `cd {{worktree}} && jidoka note "QUESTION: <the spec, the error, and each change you tried>"`. Go on with other criteria where you can.
 - **Progress.** At the start of each commit group, and when a spec has failed twice, run `cd {{worktree}} && jidoka note "<what you do now>"`. The person sees the newest note in the status line.
 - Do not push. Do not open a pull request. Run no `jidoka` command except `red`, `test`, `note`, `rules`, `path` and `config`. Do not edit `report.md`.
 
@@ -56,4 +56,4 @@ If you fix a wrong spec, add a note line to `tdd.log` that says what was wrong.
 
 - The commits you made, by hash, and what is still uncommitted.
 - Each criterion in your part: the spec that checks it, and whether `tdd.log` holds an assertion-level red for it.
-- Each place you stopped, with the question that must be answered.
+- Your open questions. For each one, name the criterion and the options you see.

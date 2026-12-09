@@ -10,6 +10,7 @@ import { mcpCheck } from '../mcp-check.ts';
 import { NAME, envName, envValue } from '../name.ts';
 import { spawnSpec } from '../procs.ts';
 import { SRC } from '../paths.ts';
+import { opensEvidenceNow, settingsFile } from '../settings.ts';
 import { miss, note, ok, type Emit } from './rows.ts';
 
 const MINIMUM_NODE = [22, 18] as const;
@@ -152,9 +153,13 @@ export async function machineChecks(emit: Emit, repo: string | undefined): Promi
   emit(onPath('gh') ? ok('gh') : note('gh', `Optional. '${NAME} prune' needs it to see which slice PRs are merged`));
   desktopNotes(emit);
   emit(
-    envValue('OPEN_EVIDENCE') === '1'
+    opensEvidenceNow().open
       ? ok('evidence page: opens when a slice finishes')
-      : note('evidence page', `Not opened when a slice finishes. Set ${envName('OPEN_EVIDENCE')}=1, or run '${NAME} evidence --open'`),
+      : note(
+          'evidence page',
+          `Not opened when a slice finishes. To open it, set "openEvidence": true in ${settingsFile()}.`,
+          `${envName('OPEN_EVIDENCE')}=1 or 0 decides for one session.`,
+        ),
   );
   await browserChecks(emit);
   claudeCodeCheck(emit);

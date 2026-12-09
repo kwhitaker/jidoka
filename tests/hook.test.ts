@@ -211,7 +211,7 @@ describe('hook, session and status', () => {
   });
 
   it(
-    'auto open opens the evidence page only when the person turned it on',
+    'auto open opens the evidence page only when the setting or the environment value turns it on',
     { skip: process.platform === 'win32' && 'the fake page opener is a shell script' },
     async () => {
       box.newSlice();
@@ -232,6 +232,17 @@ describe('hook, session and status', () => {
         await sleep(100);
       }
       assert.deepEqual(read(opened).split('\n').filter(Boolean), [page]);
+
+      write(join(box.root, 'config', 'jidoka', 'settings.json'), JSON.stringify({ openEvidence: true }));
+      box.jidoka(['evidence', '--auto-open'], { env: { ...env, JIDOKA_OPEN_EVIDENCE: '0' } });
+      await sleep(1000);
+      assert.equal(read(opened).split('\n').filter(Boolean).length, 1);
+
+      box.jidoka(['evidence', '--auto-open'], { env });
+      for (let i = 0; i < 100 && read(opened).split('\n').filter(Boolean).length < 2; i += 1) {
+        await sleep(100);
+      }
+      assert.deepEqual(read(opened).split('\n').filter(Boolean), [page, page]);
     },
   );
 

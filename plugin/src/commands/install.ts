@@ -5,7 +5,7 @@ import { installPlugin, registerMarketplace, type Step } from '../install/claude
 import { defaultBinDir, installShim } from '../install/shim.ts';
 import { NAME } from '../name.ts';
 import { PLUGIN_ROOT } from '../paths.ts';
-import { setSkill, settingsFile } from '../settings.ts';
+import { opensEvidenceNow, setSkill, settingsFile } from '../settings.ts';
 import { fail, parseOptions, say } from './common.ts';
 
 const TOOLS = ['claude-code'] as const;
@@ -67,6 +67,13 @@ export function install(args: string[]): number {
 
   const skill = requirementsSkill(values.get('--requirements-skill'));
   show(skill);
+  if (!opensEvidenceNow().open) {
+    show({
+      status: 'note',
+      what: 'evidence page: not opened when a slice finishes, so parallel slices do not take your focus',
+      detail: [`To open it, set "openEvidence": true in ${settingsFile()}`],
+    });
+  }
 
   const failed = [...steps, skill].some((step) => step.status === 'refused' || step.status === 'failed') || shim.status === 'refused';
   say('');

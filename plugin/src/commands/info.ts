@@ -6,9 +6,10 @@ import { pathToFileURL } from 'node:url';
 
 import { exists, readLine } from '../files.ts';
 import { writeEvidencePage } from '../evidence-page.ts';
-import { NAME, envValue } from '../name.ts';
+import { NAME } from '../name.ts';
 import { PLUGIN_ROOT, TEMPLATES } from '../paths.ts';
 import { runningFromFile } from '../procs.ts';
+import { opensEvidenceNow } from '../settings.ts';
 import {
   file,
   findSlice,
@@ -22,7 +23,7 @@ import {
 } from '../slice.ts';
 import { sliceLine, type StatusReader } from '../status-line.ts';
 import { elapsed as elapsedSummary } from '../timeline.ts';
-import { fail, neededSlice, parseOptions, say } from './common.ts';
+import { fail, neededSlice, parseOptions, say, warn } from './common.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -140,7 +141,12 @@ export function evidence(args: string[]): void {
   const page = writeEvidencePage(dir);
   // A file URL, unlike a bare path, is a link most terminals let the person click.
   say(pathToFileURL(page).href);
-  const open = args.includes('--open') || (args.includes('--auto-open') && envValue('OPEN_EVIDENCE') === '1');
+  let open = args.includes('--open');
+  if (!open && args.includes('--auto-open')) {
+    const setting = opensEvidenceNow();
+    if (setting.problem) warn(`${NAME}: the evidence page stays closed: ${setting.problem}`);
+    open = setting.open;
+  }
   if (open) {
     openPage(page);
   }

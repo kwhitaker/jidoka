@@ -33,7 +33,8 @@ One slice (run inside its worktree)
                               run app.login and give its values to the browser for the app's origin
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
   evidence [--open]           write the evidence page and print its file URL
-  evidence --auto-open        the same, and open it only if ${NAME.toUpperCase()}_OPEN_EVIDENCE=1
+  evidence --auto-open        the same, and open it only if "openEvidence" is true in the user settings
+                              (${NAME.toUpperCase()}_OPEN_EVIDENCE=1 or 0 wins for one session)
   elapsed [--steps]           time so far: agent time, time waiting on you, and time blocked
   dir                         print the slice's state folder
 
