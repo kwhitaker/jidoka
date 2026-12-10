@@ -23,7 +23,9 @@ One slice (run inside its worktree)
   start [--session <id|hook>] turn the gate on (and register a new session after a restart)
   step <n> [name]             record the step of the skill you are on
   note "<text>"               record what you do now; the status line shows it
-  red <spec> "<test>"...      run one spec; record each named test that fails on an assertion
+  red <spec> "<test>"... [--reason "<why>"]
+                              run one spec; record each named test that fails on an assertion.
+                              A test that already has a red needs --reason
   test <spec>                 run one spec under the test lock; record nothing
   check [--force]             run the gate
   block "<what you need>"     turn the gate off and record why

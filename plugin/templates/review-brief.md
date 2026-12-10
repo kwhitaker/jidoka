@@ -30,6 +30,8 @@ For each criterion that names a spec in "Checked by", check three things. The sp
 
 A criterion with no spec is always a finding to fix.
 
+An `AGAIN` line in `tdd.log` marks a test that changed after its first red, with the reason given. For each one, compare the test in the commit that added it with the test now (`git log -p -- <spec>` in the worktree). A change that makes the test easier to pass, or that stops it from checking the criterion, is a finding.
+
 A guard that no spec reaches can still be real behaviour, for example a double-submit guard or a re-entrancy guard. Do not ask to remove it.
 
 ## 3. Comments

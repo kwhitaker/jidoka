@@ -7,6 +7,7 @@ import { isDir, isFile, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines } from '../git.ts';
 import { matchesAny } from '../glob.ts';
 import { subjectPrefix } from '../issue-key.ts';
+import { againLines } from '../red.ts';
 import { spawnSpec } from '../procs.ts';
 import { packageExec } from '../runners.ts';
 import type { CheckResult, GateLibrary, GateSlice } from './api.ts';
@@ -273,6 +274,13 @@ export function createLibrary(slice: GateSlice): GateLibrary {
       }
       const refs = [...new Set(text.match(/evidence\/[A-Za-z0-9._/-]+/g) ?? [])].sort();
       const lines: string[] = [];
+      for (const again of againLines(join(slice.dir, 'tdd.log'))) {
+        if (!text.includes(again.name)) {
+          lines.push(
+            `report.md does not name "${again.name}" (${again.spec}), which was recorded red again. Say why it changed and why the change does not weaken it.`,
+          );
+        }
+      }
       for (const ref of refs) {
         const path = join(slice.dir, ...ref.split('/'));
         if (!isFile(path) || readText(path).length === 0) {

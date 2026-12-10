@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { appendLine, isFile, isoNow } from './files.ts';
+import { appendLine, isFile, isoNow, readLines } from './files.ts';
 import { NAME } from './name.ts';
 import type { SpecRun, TestResult, TestRunner } from './runners.ts';
 
@@ -156,7 +156,50 @@ async function runOrRefuse(
   }
 }
 
-export async function recordReds(options: SpecOptions & { names: string[] }): Promise<number> {
+// Each test that tdd.log records a red for, as "<spec>\t<test name>", with the time of its first red.
+function earlierReds(tddLog: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const line of readLines(tddLog)) {
+    const [tag, time, spec, name] = line.split('\t');
+    if (tag === 'RED' && time && spec && name && !found.has(`${spec}\t${name}`)) {
+      found.set(`${spec}\t${name}`, time);
+    }
+  }
+  return found;
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+// A test is frozen after its first red. Recording it again says that it changed, so it needs a
+// reason, and an AGAIN line that the report must answer.
+export async function recordReds(options: SpecOptions & { names: string[]; reason?: string }): Promise<number> {
+  const tddLog = join(options.sliceDir, 'tdd.log');
+  const reason = options.reason === undefined ? undefined : oneLine(options.reason);
+  if (reason === '') {
+    refuse('--reason needs text: say why the test changed after its red');
+    return 1;
+  }
+  let rel: string;
+  try {
+    const { path, worktree } = resolveSpec(options);
+    rel = forwardSlashes(relative(worktree, path));
+  } catch (error) {
+    refuse((error as Error).message);
+    return 1;
+  }
+  const earlier = earlierReds(tddLog);
+  const repeats = options.names.filter((name) => earlier.has(`${rel}\t${name}`));
+  if (repeats.length > 0 && reason === undefined) {
+    for (const name of repeats) {
+      refuse(
+        `"${name}" already has a red (${earlier.get(`${rel}\t${name}`)}). A test is frozen after its red. ` +
+          `If it had to change, record it again with --reason "<why it changed>". The report must explain it.`,
+      );
+    }
+    return 1;
+  }
   const result = await runOrRefuse(options);
   if (!result) return 1;
   const extra = options.runner.assertionPatterns ?? [];
@@ -169,13 +212,23 @@ export async function recordReds(options: SpecOptions & { names: string[] }): Pr
       continue;
     }
     const detail = judgement.assertion.replaceAll('\t', ' ').slice(0, 200);
-    appendLine(
-      join(options.sliceDir, 'tdd.log'),
-      ['RED', isoNow(), result.rel, name, detail].join('\t'),
-    );
+    appendLine(tddLog, ['RED', isoNow(), result.rel, name, detail].join('\t'));
+    if (repeats.includes(name) && reason !== undefined) {
+      appendLine(tddLog, ['AGAIN', isoNow(), result.rel, name, reason].join('\t'));
+      console.log(`red recorded again: ${result.rel} "${name}": ${judgement.assertion}`);
+      continue;
+    }
     console.log(`red recorded: ${result.rel} "${name}": ${judgement.assertion}`);
   }
   return refused > 0 ? 1 : 0;
+}
+
+// Each test that tdd.log records as red again: its spec, its name and the reason.
+export function againLines(tddLog: string): { spec: string; name: string; reason: string }[] {
+  return readLines(tddLog).flatMap((line) => {
+    const [tag, , spec, name, reason] = line.split('\t');
+    return tag === 'AGAIN' && spec && name ? [{ spec, name, reason: reason ?? '' }] : [];
+  });
 }
 
 export async function runOnly(options: SpecOptions): Promise<number> {

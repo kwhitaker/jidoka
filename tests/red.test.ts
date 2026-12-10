@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { join } from 'node:path';
 
-import { judge, recordReds, type SpecOptions } from '../plugin/src/red.ts';
+import { againLines, judge, recordReds, type SpecOptions } from '../plugin/src/red.ts';
 import type { TestResult } from '../plugin/src/runners.ts';
 import vitest from '../plugin/runners/vitest.ts';
 import { fakeCommand, read, removeDir, tempDir, write } from './helpers.ts';
@@ -63,7 +63,7 @@ describe('judge', () => {
 describe('recordReds', () => {
   let dir: string;
   let sliceDir: string;
-  let options: SpecOptions & { names: string[] };
+  let options: SpecOptions & { names: string[]; reason?: string };
 
   function fakeRunner(report: unknown): void {
     fakeCommand(
@@ -114,6 +114,47 @@ writeFileSync(file, ${JSON.stringify(JSON.stringify(report))});
   it('a spec that did not load is refused and writes nothing', async () => {
     fakeRunner({ testResults: [{ status: 'failed', message: 'SyntaxError: bad', assertionResults: [] }] });
     assert.equal(await recordReds(options), 1);
+    assert.throws(() => read(join(sliceDir, 'tdd.log')));
+  });
+
+  const failing = {
+    testResults: [
+      {
+        status: 'failed',
+        assertionResults: [
+          { title: 'saves', status: 'failed', failureMessages: ['AssertionError: nope\n at x'] },
+          { title: 'loads', status: 'failed', failureMessages: ['AssertionError: nope\n at x'] },
+        ],
+      },
+    ],
+  };
+
+  function redLines(): string[] {
+    return read(join(sliceDir, 'tdd.log')).split('\n').filter((line) => line.startsWith('RED'));
+  }
+
+  it('refuses a second red for a test without a reason, and runs nothing', async () => {
+    fakeRunner(failing);
+    assert.equal(await recordReds(options), 0);
+    write(join(dir, 'bin', 'fake-vitest'), 'throw new Error("must not run");\n');
+    assert.equal(await recordReds({ ...options, names: ['loads', 'saves'] }), 1);
+    assert.equal(redLines().length, 1);
+  });
+
+  it('records a second red with its reason as an AGAIN line', async () => {
+    fakeRunner(failing);
+    await recordReds(options);
+    const reason = 'the spec checked\tthe wrong\nbutton';
+    assert.equal(await recordReds({ ...options, names: ['saves', 'loads'], reason }), 0);
+    assert.equal(redLines().length, 3);
+    assert.deepEqual(againLines(join(sliceDir, 'tdd.log')), [
+      { spec: 'src/app/a.spec.ts', name: 'saves', reason: 'the spec checked the wrong button' },
+    ]);
+  });
+
+  it('refuses an empty reason', async () => {
+    fakeRunner(failing);
+    assert.equal(await recordReds({ ...options, reason: '  ' }), 1);
     assert.throws(() => read(join(sliceDir, 'tdd.log')));
   });
 

@@ -28,7 +28,7 @@ Do not start a criterion that is not listed here.
 
 A spec that passes on its first run has not been seen failing. Take out the line of the implementation that the criterion depends on. Run `jidoka red` for the test. Put the line back. Confirm that the spec passes again.
 
-If you fix a wrong spec, add a note line to `tdd.log` that says what was wrong.
+If you fix a spec whose test already has a red, see it fail again, and run `cd {{worktree}} && jidoka red <spec> "<test name>" --reason "<what was wrong>"`. Without `--reason`, `jidoka red` refuses a test that already has a red. Say in your final report which tests you recorded again, and why.
 
 ## Rules
 

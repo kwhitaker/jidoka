@@ -102,9 +102,9 @@ After the person says yes to the login proposal, write the script and set `app.l
 
 **7. Tests.** Write tests by the testing rule and the test facts that `jidoka rules` lists. Add these rules:
 - Each criterion's test must fail on an assertion before its implementation exists.
-- After that, the test is frozen. Do not weaken, skip or delete it.
+- After that, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. `jidoka red` refuses a second red without a reason. The report must name each test recorded again.
 - A build error is not a red test. A unit that does not exist yet starts as a stub: its inputs and no behaviour.
-- Record each red with `jidoka red <spec> "<test name>"…`. Never write a `RED` line into `tdd.log` by hand. Notes on other lines are fine.
+- Record each red with `jidoka red <spec> "<test name>"…`. Never write a `RED` or `AGAIN` line into `tdd.log` by hand. Notes on other lines are fine.
 - To run a spec without recording, use `jidoka test <spec>`. Never call the test runner directly. Both commands take the test lock.
 - If a criterion and a test conflict, run `jidoka block` and say which.
 

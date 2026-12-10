@@ -45,6 +45,10 @@ TODO: put the count the gate reports on the line above, then the list from `comm
 
 TODO: each place the work differs from the slice file, with the reason, and any test data you created. "None" if there are none.
 
+## Tests recorded red again
+
+TODO: each test that has an `AGAIN` line in `tdd.log`, by name, with why it changed and why the change does not weaken it. "None" if there are none.
+
 ## Reading order for the diff
 
 TODO: the commits in reading order, and the hunks that need a careful read.

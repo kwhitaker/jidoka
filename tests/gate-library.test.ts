@@ -196,6 +196,20 @@ describe('gate library', () => {
       assert.match(result.lines.join('\n'), /evidence\/shot\.png/);
     });
 
+    it('fails until the report names each test recorded red again', () => {
+      write(
+        join(sliceDir, 'tdd.log'),
+        'RED\tt1\tsrc/a.spec.ts\tsaves\tAssertionError\nRED\tt2\tsrc/a.spec.ts\tsaves\tAssertionError\n' +
+          'AGAIN\tt2\tsrc/a.spec.ts\tsaves\tthe spec clicked the wrong button\n',
+      );
+      write(join(sliceDir, 'report.md'), 'Comments added: 0\n');
+      const result = lib().reportWritten();
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /does not name "saves" \(src\/a\.spec\.ts\), which was recorded red again/);
+      write(join(sliceDir, 'report.md'), 'Comments added: 0\n"saves": the spec clicked the wrong button.\n');
+      assert.equal(lib().reportWritten().passed, true);
+    });
+
     it('passes a complete report', () => {
       write(join(sliceDir, 'report.md'), 'Comments added: 1\nSee evidence/shot.png\n');
       write(join(sliceDir, 'comments-added.txt'), 'OK   a.ts:1: why\n');

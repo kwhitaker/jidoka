@@ -8,7 +8,7 @@ import { stateHome, testLockPath } from '../paths.ts';
 import { recordReds, runOnly, type SpecOptions } from '../red.ts';
 import { loadRunner, testCommand } from '../runners.ts';
 import { file } from '../slice.ts';
-import { fail, neededSlice, say, warnUnregistered } from './common.ts';
+import { fail, neededSlice, parseOptions, say, warnUnregistered } from './common.ts';
 
 async function specOptions(dir: string, spec: string): Promise<SpecOptions> {
   const worktree = readLine(file(dir, 'worktree'));
@@ -52,12 +52,13 @@ async function withTestLock(run: () => Promise<number>): Promise<number> {
 export async function red(args: string[]): Promise<number> {
   const dir = neededSlice();
   warnUnregistered(dir);
-  const [spec, ...names] = args;
+  const { positional, values } = parseOptions(args, ['--reason']);
+  const [spec, ...names] = positional;
   if (!spec || names.length === 0) {
-    fail(`usage: ${NAME} red <spec path> "<test name>" ["<test name>"...]`);
+    fail(`usage: ${NAME} red <spec path> "<test name>" ["<test name>"...] [--reason "<why a frozen test changed>"]`);
   }
   const options = await specOptions(dir, spec);
-  return withTestLock(() => recordReds({ ...options, names }));
+  return withTestLock(() => recordReds({ ...options, names, reason: values.get('--reason') }));
 }
 
 // Runs one spec file under the test lock and records nothing.
