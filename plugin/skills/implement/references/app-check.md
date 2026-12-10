@@ -63,7 +63,7 @@ Make captures for each criterion that `screen` decides.
 
 - Make one capture for each entry in `app.captures`. An entry is a set of variant values, for example a theme and a locale.
 - With `app.captures` empty, make one capture for each criterion.
-- Name each file `evidence/<criterion number>-<what it shows>-<variant values joined by dashes>.png`. Save it under `$(jidoka dir)/evidence/`.
+- Name each file `<criterion number>-<what it shows>-<variant values joined by dashes>.png`. Give the browser tool that bare file name, never a path: the browser may save only in its own output folder. Then run `cd <worktree> && jidoka evidence collect <file name>...` to move the captures into `$(jidoka dir)/evidence/`. In the report, name each one as `evidence/<file name>`.
 - To switch a variant, follow `app.howTo` when it has text. Otherwise find the app's own switch: a settings control, a URL parameter, or a stored preference. Write in the report how you used it.
 - Do not change the operating system colour scheme, unless the app follows it.
 

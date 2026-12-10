@@ -21,6 +21,12 @@ export function archiveDir(): string {
   return join(stateHome(), 'archive');
 }
 
+// Where the browser server saves a capture that has a bare file name. It may save only there and in
+// the main checkout, so captures reach the slice folder through 'evidence collect'.
+export function browserOutputDir(): string {
+  return join(stateHome(), 'browser-output');
+}
+
 export function testLockPath(): string {
   return join(stateHome(), 'test.lock');
 }

@@ -88,6 +88,28 @@ describe('cli lifecycle and gate', () => {
     assert.equal(existsSync(box.sliceDir()), false);
   });
 
+  it('evidence collect moves named captures from the browser output folder', () => {
+    box.newSlice();
+    write(join(box.home, 'browser-output', '1-saved-light.png'), 'png');
+    write(join(box.home, 'browser-output', 'other-slice.png'), 'png');
+    const result = box.jidoka(['evidence', 'collect', '1-saved-light.png']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /collected evidence\/1-saved-light\.png/);
+    assert.equal(read(box.sliceFile(join('evidence', '1-saved-light.png'))), 'png');
+    assert.equal(existsSync(join(box.home, 'browser-output', '1-saved-light.png')), false);
+    assert.equal(existsSync(join(box.home, 'browser-output', 'other-slice.png')), true);
+  });
+
+  it('evidence collect refuses a path and a missing file, and moves nothing', () => {
+    box.newSlice();
+    write(join(box.home, 'browser-output', 'a.png'), 'png');
+    assert.match(box.jidoka(['evidence', 'collect', '../a.png']).stderr, /bare file names/);
+    const missing = box.jidoka(['evidence', 'collect', 'a.png', 'b.png']);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /b\.png/);
+    assert.equal(existsSync(join(box.home, 'browser-output', 'a.png')), true);
+  });
+
   it('start refuses a slice file with placeholders', () => {
     box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
     const result = box.jidoka(['start']);

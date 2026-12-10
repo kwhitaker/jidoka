@@ -38,6 +38,7 @@ One slice (run inside its worktree)
                               run app.login and give its values to the browser for the app's origin
                               (default: the server this slice runs, else app.url)
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
+  evidence collect <file>...  move captures the browser saved by bare file name into evidence/
   evidence [--open]           write the evidence page and print its file URL
   evidence --auto-open        the same, and open it only if "openEvidence" is true in the user settings
                               (${NAME.toUpperCase()}_OPEN_EVIDENCE=1 or 0 wins for one session)

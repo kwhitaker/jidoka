@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { browserStateFile, ensureBrowserState } from './login.ts';
 import { envValue } from './name.ts';
-import { stateHome } from './paths.ts';
+import { browserOutputDir, stateHome } from './paths.ts';
 import { spawnSpec } from './procs.ts';
 
 const PLAYWRIGHT_MCP_VERSION = '0.0.86';
@@ -91,7 +91,7 @@ function startServer(): void {
     loginState,
     '--ignore-https-errors',
     '--output-dir',
-    join(home, 'browser-output'),
+    browserOutputDir(),
     ...(browser ? ['--executable-path', browser] : ['--browser', 'chrome']),
   ];
   // npx reads the package.json of its working folder, and a repo's devEngines can make it refuse

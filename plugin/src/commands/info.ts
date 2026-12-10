@@ -1,13 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { exists, readLine } from '../files.ts';
+import { exists, isFile, readLine } from '../files.ts';
 import { writeEvidencePage } from '../evidence-page.ts';
 import { NAME } from '../name.ts';
-import { PLUGIN_ROOT, TEMPLATES } from '../paths.ts';
+import { browserOutputDir, PLUGIN_ROOT, TEMPLATES } from '../paths.ts';
 import { runningFromFile } from '../procs.ts';
 import { opensEvidenceNow } from '../settings.ts';
 import {
@@ -136,8 +136,43 @@ function openPage(page: string): void {
   }
 }
 
+function moveFile(from: string, to: string): void {
+  try {
+    renameSync(from, to);
+  } catch {
+    copyFileSync(from, to);
+    rmSync(from, { force: true });
+  }
+}
+
+// Moves captures that the browser server saved by bare file name into the slice's evidence folder.
+// Several slices share the browser output folder, so only the named files move.
+function collectEvidence(dir: string, names: string[]): void {
+  if (names.length === 0) {
+    fail(`usage: ${NAME} evidence collect <file name>...`);
+  }
+  const bad = names.filter((name) => name !== basename(name) || name.startsWith('.'));
+  if (bad.length > 0) {
+    fail(`give bare file names, as the browser saved them: ${bad.join(', ')}`);
+  }
+  const source = browserOutputDir();
+  const missing = names.filter((name) => !isFile(join(source, name)));
+  if (missing.length > 0) {
+    fail(`not in ${source}: ${missing.join(', ')}. Save the capture with a bare file name first`);
+  }
+  mkdirSync(join(dir, 'evidence'), { recursive: true });
+  for (const name of names) {
+    moveFile(join(source, name), join(dir, 'evidence', name));
+    say(`collected evidence/${name}`);
+  }
+}
+
 export function evidence(args: string[]): void {
   const dir = neededSlice();
+  if (args[0] === 'collect') {
+    collectEvidence(dir, args.slice(1));
+    return;
+  }
   const page = writeEvidencePage(dir);
   // A file URL, unlike a bare path, is a link most terminals let the person click.
   say(pathToFileURL(page).href);
