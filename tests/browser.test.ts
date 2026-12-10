@@ -84,6 +84,8 @@ describe('browser server start', () => {
     const statePath = join(home, 'browser-state.json');
     assert.equal(args[args.indexOf('--storage-state') + 1], statePath);
     assert.ok(args.includes('--isolated'));
+    const grant = args.indexOf('--grant-permissions');
+    assert.equal(args[grant + 1], 'clipboard-read,clipboard-write');
     assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { cookies: [], origins: [] });
   });
 });

@@ -90,6 +90,10 @@ function startServer(): void {
     '--storage-state',
     loginState,
     '--ignore-https-errors',
+    // Headless Chromium refuses clipboard reads without a grant, so an in-app check could not see
+    // what a copy button copied.
+    '--grant-permissions',
+    'clipboard-read,clipboard-write',
     '--output-dir',
     browserOutputDir(),
     ...(browser ? ['--executable-path', browser] : ['--browser', 'chrome']),
