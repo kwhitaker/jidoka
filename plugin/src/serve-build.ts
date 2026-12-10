@@ -74,6 +74,14 @@ function literal(value: string): string {
   return JSON.stringify(value).replaceAll('<', '\\u003c');
 }
 
+// The cookie belongs to the host that serves the build, whatever Domain the login command gave.
+function withoutDomain(line: string): string {
+  return line
+    .split(';')
+    .filter((part) => !/^\s*domain\s*=/i.test(part))
+    .join(';');
+}
+
 function loginPage(values: Record<string, string>, next: string): string {
   const sets = Object.entries(values)
     .map(([key, value]) => `localStorage.setItem(${literal(key)}, ${literal(value)});`)
@@ -110,9 +118,13 @@ async function handleLogin(
     return;
   }
   try {
-    const values = await runLogin(command, role, process.cwd());
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(loginPage(values, next));
+    const login = await runLogin(command, role, process.cwd(), `http://${host}`);
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'set-cookie': login.cookies.map(withoutDomain),
+    });
+    res.end(loginPage(login.localStorage, next));
   } catch (error) {
     sendText(res, 502, `login failed: ${error instanceof Error ? error.message : 'unknown error'}`);
   }

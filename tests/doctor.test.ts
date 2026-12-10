@@ -728,10 +728,10 @@ describe('doctor: login', () => {
     }
   });
 
-  it('passes when the login command prints a JSON object of strings, and never shows it', () => {
+  it('passes when the login command prints login values, and never shows it', () => {
     project.config({ app: { login: LOGIN_OK } });
     const run = project.readiness();
-    assert.match(assertRow(run, 'login', 'ok').what, /1 values/);
+    assert.match(assertRow(run, 'login', 'ok').what, /1 localStorage keys, 0 cookies/);
     assert.doesNotMatch(run.out, /secret-token/);
     assertNoMiss(run);
   });

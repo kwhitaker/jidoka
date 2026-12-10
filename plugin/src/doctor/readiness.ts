@@ -20,7 +20,7 @@ import {
   type RulePointer,
   type WaivableItem,
 } from '../guardrails.ts';
-import { loginValues } from '../login.ts';
+import { parseLoginOutput } from '../login.ts';
 import { NAME } from '../name.ts';
 import { spawnSpec } from '../procs.ts';
 import { miss, note, ok, type Emit, type Row } from './rows.ts';
@@ -200,8 +200,8 @@ function guardedRow(context: Readiness): Row {
 }
 
 // The login command often needs the app's API, which may not run while doctor does. A run that
-// fails is a note. A command that cannot start, or that succeeds without a JSON object of strings,
-// is a MISS. Its output is never shown: it holds a token.
+// fails is a note. A command that cannot start, or that succeeds without login values, is a MISS.
+// Its output is never shown: it holds a token.
 function loginRow(context: Readiness): Row {
   const login = context.config.app.login;
   if (!login) {
@@ -236,10 +236,14 @@ function loginRow(context: Readiness): Row {
     );
   }
   try {
-    const keys = Object.keys(loginValues(result.stdout ?? '')).length;
-    return ok(`${what} (${keys} values)`);
+    const login = parseLoginOutput(result.stdout ?? '');
+    return ok(`${what} (${Object.keys(login.localStorage).length} localStorage keys, ${login.cookies.length} cookies)`);
   } catch (error) {
-    return miss(what, `${error instanceof Error ? error.message : 'it printed no JSON object'}. It must print one JSON object of strings.`);
+    return miss(
+      what,
+      `${error instanceof Error ? error.message : 'it printed no JSON object'}.`,
+      'It must print one JSON object: string values for localStorage, and "cookies", a list of Set-Cookie lines.',
+    );
   }
 }
 

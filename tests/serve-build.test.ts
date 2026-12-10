@@ -128,4 +128,15 @@ describe('serve-build', () => {
     const offsite = await fetch(`http://127.0.0.1:${port}/__slice/login?as=admin&next=//evil.test`);
     assert.equal(offsite.status, 400);
   });
+
+  it('sets the cookies the login command prints for its own host, and gives it the origin', async () => {
+    write(
+      join(dir, 'login.mjs'),
+      `console.log(JSON.stringify({ cookies: [\`session=\${process.env.JIDOKA_ORIGIN}; Domain=evil.test; Path=/; HttpOnly\`] }));\n`,
+    );
+    const port = await start({ login: [process.execPath, join(dir, 'login.mjs')] });
+    const res = await fetch(`http://127.0.0.1:${port}/__slice/login?as=admin`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.headers.getSetCookie(), [`session=http://127.0.0.1:${port}; Path=/; HttpOnly`]);
+  });
 });

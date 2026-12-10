@@ -87,12 +87,14 @@ Done when `slice.md` has no `{{` placeholder and each criterion has a source and
 - for each mechanism the change needs, its source under the prior-art rule;
 - each criterion that needs data or a role the in-app login does not have (`references/fit.md` says how to choose);
 - when step 1 found that a login is needed and `app.login` is not set, one login proposal. The proposal says:
-  - what the script does, step by step (for example: it calls the dev login route and prints the token as JSON);
+  - what the script does, step by step (for example: it calls the dev login route and prints the token as JSON, or it posts the test password and prints the session cookie);
   - which account it uses: a seed or test account, never the person's own;
   - where the credentials live: a file beside the script, never in the repo, never in the transcript;
   - that the script lives in `userConfigDir` from `jidoka config`, never in the repo.
 
 Done when the person said yes to the plan, or changed it and said yes to the change. An answer to a question in the plan is not a yes. If the person answered only questions, show the plan with the answers in it and ask again.
+
+The login script prints one JSON object. Each string value becomes a localStorage key for the app's origin. For an app that keeps its login in a cookie, put the `Set-Cookie` lines in a `cookies` list. The script finds the app's origin in the `JIDOKA_ORIGIN` environment variable.
 
 After the person says yes to the login proposal, write the script and set `app.login` in the config file (`configFile` in `jidoka config`) before step 6. Never use the person's own credentials. The config changed after `jidoka new`, so ask the person to run `cd <worktree> && jidoka allow --config` in their own terminal. A hook refuses it when this session runs it. Then run `cd <worktree> && jidoka login` once to check the script. Do not print its output. If the person says no, the plan marks those criteria "by hand: <role>".
 

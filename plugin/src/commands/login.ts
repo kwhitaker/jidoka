@@ -1,6 +1,6 @@
 import { loadConfig } from '../config.ts';
 import { readLine } from '../files.ts';
-import { browserStateFile, runLogin, setOriginStorage } from '../login.ts';
+import { NO_LOGIN, browserStateFile, runLogin, setOriginLogin } from '../login.ts';
 import { NAME } from '../name.ts';
 import { runningFromFile } from '../procs.ts';
 import { file, findSlice } from '../slice.ts';
@@ -38,7 +38,7 @@ export async function login(args: string[]): Promise<number> {
   const origin = originOf(url);
   const state = browserStateFile();
   if (set.has('--clear')) {
-    setOriginStorage(state, origin, {});
+    setOriginLogin(state, origin, NO_LOGIN);
     say(`login cleared for ${origin}. Close the browser, then open the page again.`);
     return 0;
   }
@@ -48,10 +48,14 @@ export async function login(args: string[]): Promise<number> {
   }
   const role = positional[0];
   try {
-    const loginValues = await runLogin(command, role, cwd);
-    setOriginStorage(state, origin, loginValues);
-    const keys = Object.keys(loginValues).length;
-    say(`logged in${role ? ` as ${role}` : ''} for ${origin} (${keys} localStorage keys). Close the browser, then open the page.`);
+    const result = await runLogin(command, role, cwd, origin);
+    setOriginLogin(state, origin, result);
+    const keys = Object.keys(result.localStorage).length;
+    const cookies = result.cookies.length;
+    say(
+      `logged in${role ? ` as ${role}` : ''} for ${origin} (${keys} localStorage keys, ${cookies} cookies). ` +
+        'Close the browser, then open the page.',
+    );
     return 0;
   } catch (error) {
     fail(`login failed: ${error instanceof Error ? error.message : 'unknown error'}`);
