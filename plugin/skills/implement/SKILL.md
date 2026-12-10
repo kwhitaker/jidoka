@@ -72,7 +72,7 @@ Done when you can state the base and why.
 
 **3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add ../<folder> -b <branch> <base>`. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run `cd <worktree> && jidoka setup`. Then, when `app.api` in `jidoka config` has a `start` command, run `cd <worktree> && jidoka api start` in the background, so the API starts while you plan. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed. When the config has an API start, also wait until the API start is running or done.
 
-**4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. Then fill `$(jidoka dir)/slice.md`.
+**4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. If it refuses because of the issue key, show the person its message and stop. The person corrects `tracker.key` in the config. No slice exists yet, so do not run `jidoka block`. Then fill `$(jidoka dir)/slice.md`.
 - Every criterion needs a source (an issue line, a mock, a recorded decision, or the reference) and a named check.
 - A spec check has this form: `<spec file>`: "<test name>". The gate checks that the file holds a test with that name, so the name you write is the name the test must get.
 - Where the issue gives no criteria, draft them and mark each "drafted, needs the person".
@@ -113,7 +113,7 @@ Done when each criterion with a spec check has a `RED` line in `tdd.log`.
 **8. Implement.** Use fast-tier subagents (see Subagents). Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR.
 
 Commit rules:
-- The subject follows `commits.subject` (a prefix template, where `{KEY}` is the issue key) and `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
+- The subject starts with the prefix that `jidoka new` printed, and matches `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
 - The body is optional. It has at most `commits.maxBodyLines` lines. Use bullets only if `commits.bullets` is true.
 - The body says only what the diff cannot show: why the change was needed, a decision and its reason, or the cause of a bug.
 - Write short, plain sentences with one idea each.

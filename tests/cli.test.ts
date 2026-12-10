@@ -58,6 +58,30 @@ describe('cli lifecycle and gate', () => {
     assert.equal(existsSync(box.sliceDir()), false);
   });
 
+  it('new refuses a slice id whose issue key does not match tracker.keyPattern', () => {
+    const file = join(box.configDir, 'config.json');
+    const config = JSON.parse(read(file)) as Record<string, unknown>;
+    write(file, JSON.stringify({ ...config, commits: { subject: '{KEY}: ' }, tracker: { keyPattern: '^CF-[0-9]+$' } }));
+    box.acceptConfig();
+    const result = box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /gives the issue key AB-1, which does not match tracker\.keyPattern/);
+    assert.equal(existsSync(box.sliceDir()), false);
+  });
+
+  it('new prints the commit subject prefix', () => {
+    const file = join(box.configDir, 'config.json');
+    const config = JSON.parse(read(file)) as Record<string, unknown>;
+    write(
+      file,
+      JSON.stringify({ ...config, commits: { subject: '{KEY}: ' }, tracker: { key: 'CF-{number}', keyPattern: '^CF-[0-9]+$' } }),
+    );
+    box.acceptConfig();
+    const result = box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /commit subjects start with: CF-1: /);
+  });
+
   it('start refuses a slice file with placeholders', () => {
     box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
     const result = box.jidoka(['start']);

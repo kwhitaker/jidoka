@@ -6,6 +6,7 @@ import { NAME } from '../name.ts';
 import { isDir, isFile, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines } from '../git.ts';
 import { matchesAny } from '../glob.ts';
+import { subjectPrefix } from '../issue-key.ts';
 import { spawnSpec } from '../procs.ts';
 import { packageExec } from '../runners.ts';
 import type { CheckResult, GateLibrary, GateSlice } from './api.ts';
@@ -16,7 +17,6 @@ import { duplicatedStyles } from './duplicate-styles.ts';
 const DISABLING =
   /\.skip\(|(^|[^A-Za-z0-9_.])(xit|xdescribe|fit|fdescribe)\(|\.only\(|eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck/;
 const TEST_LINE = /^\s*(it|test)(\.each)?[(`]/;
-const SLICE_KEY = /^[a-z][a-z0-9]*-[0-9]+$/;
 const STYLE_EXTENSIONS = ['.scss', '.css', '.less'];
 
 function pass(...lines: string[]): CheckResult {
@@ -130,17 +130,6 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     return problems;
   };
 
-  const subjectPrefix = (): string | undefined => {
-    const template = config.commits.subject;
-    if (template === undefined) {
-      return undefined;
-    }
-    if (template.includes('{KEY}') && !SLICE_KEY.test(slice.id)) {
-      return undefined;
-    }
-    return template.replaceAll('{KEY}', slice.id.toUpperCase()).replaceAll('{id}', slice.id);
-  };
-
   const hasStylelintConfig = (): boolean => {
     try {
       return readdirSync(worktree).some(
@@ -200,7 +189,7 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     },
 
     commitMessages() {
-      const prefix = subjectPrefix();
+      const prefix = subjectPrefix(config, slice.id);
       const shas = gitLines(worktree, ['rev-list', '--first-parent', '--no-merges', `${mergeBase}..HEAD`]);
       const problems = shas.flatMap((sha) => commitProblems(sha, prefix));
       if (problems.length === 0) {

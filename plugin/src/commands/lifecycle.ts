@@ -7,6 +7,7 @@ import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
 import { matchesAny } from '../glob.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
+import { keyProblem, subjectPrefix } from '../issue-key.ts';
 import { NAME } from '../name.ts';
 import { notify } from '../notify.ts';
 import { activeDir, TEMPLATES } from '../paths.ts';
@@ -98,6 +99,10 @@ export function newSlice(args: string[]): void {
   if (findSlice(worktree)) {
     fail(`a slice is already registered for ${worktree}`);
   }
+  const problem = keyProblem(loaded.config, id);
+  if (problem) {
+    fail(problem);
+  }
   const hash = configHash(loaded);
   requireDoctorRecord(worktree, hash);
   requireFileRows(worktree, loaded);
@@ -123,6 +128,10 @@ export function newSlice(args: string[]): void {
   writeText(file(dir, 'slice.md'), fillTemplate(template, { id, worktree, base, gate }));
   writeText(file(dir, 'report.md'), readText(join(TEMPLATES, 'report.md')));
   say(dir);
+  const prefix = subjectPrefix(loaded.config, id);
+  if (prefix) {
+    say(`commit subjects start with: ${prefix}`);
+  }
   writePruneHint();
 }
 

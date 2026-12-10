@@ -108,6 +108,16 @@ describe('gate library', () => {
       assert.equal(check('AB-12: add a thing\n\n- one', extra).passed, true);
     });
 
+    it('takes the key from tracker.key when the config sets it', () => {
+      write(join(repo, 'a.txt'), 'x\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'CASEFILE-5: add a thing');
+      const extra = { commits: { subject: '{KEY}: ' }, tracker: { key: 'CF-{number}' } };
+      const result = createLibrary(sliceFor(configWith(extra), 'casefile-5')).commitMessages();
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /must start with 'CF-5: '/);
+    });
+
     it('checks the subject against subjectPattern', () => {
       const extra = { commits: { subjectPattern: '^(feat|fix)(\\([^)]+\\))?: \\S' } };
       assert.equal(check('feat(forms): add a thing', extra).passed, true);

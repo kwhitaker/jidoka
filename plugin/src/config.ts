@@ -38,6 +38,8 @@ export type Config = {
   };
   tracker: {
     kind: 'github' | 'linear' | 'none';
+    // The issue key for a slice, where {number} is the number at the end of the slice id, as CF-{number}.
+    key?: string;
     keyPattern?: string;
     mayChangeStatus: boolean;
   };
@@ -242,6 +244,10 @@ export function parseConfig(text: string): Config {
     throw new ConfigError('commits.maxBodyLines must be a number of 0 or more');
   }
   const keyPattern = regex(optionalString(tracker.keyPattern, 'tracker.keyPattern'), 'tracker.keyPattern');
+  const key = optionalString(tracker.key, 'tracker.key');
+  if (key !== undefined && !key.includes('{number}')) {
+    throw new ConfigError('tracker.key must contain {number}, as "ABC-{number}"');
+  }
   const subjectPattern = regex(optionalString(commits.subjectPattern, 'commits.subjectPattern'), 'commits.subjectPattern');
   const testCommand = raw.testCommand === undefined ? undefined : stringList(raw.testCommand, 'testCommand', []);
   const source = optionalString(paths.source, 'paths.source') ?? '.';
@@ -264,6 +270,7 @@ export function parseConfig(text: string): Config {
     },
     tracker: {
       kind: oneOf(tracker.kind, ['github', 'linear', 'none'] as const, 'none', 'tracker.kind'),
+      key,
       keyPattern,
       mayChangeStatus: tracker.mayChangeStatus === true,
     },
