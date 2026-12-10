@@ -290,10 +290,14 @@ export function block(args: string[]): void {
   say(`slice marked blocked; the gate will not run until '${NAME} start'`);
 }
 
+// Before 'new' there is no slice to show the note, so a note then records nothing and succeeds.
 export function note(args: string[]): void {
-  const dir = neededSlice();
   if (args.length === 0) {
     fail(`usage: ${NAME} note <what you do now>`);
+  }
+  const dir = findSlice(process.cwd());
+  if (!dir) {
+    return;
   }
   appendLine(file(dir, 'notes.log'), `${isoNow()}  ${args.join(' ')}`);
 }

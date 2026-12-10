@@ -82,6 +82,12 @@ describe('cli lifecycle and gate', () => {
     assert.match(result.stdout, /commit subjects start with: CF-1: /);
   });
 
+  it('note before new records nothing and succeeds', () => {
+    const result = box.jidoka(['note', 'Step 1: read the issue']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(existsSync(box.sliceDir()), false);
+  });
+
   it('start refuses a slice file with placeholders', () => {
     box.jidoka(['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1']);
     const result = box.jidoka(['start']);

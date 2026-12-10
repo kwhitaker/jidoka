@@ -13,7 +13,7 @@ A slice is one issue, on one named branch, in its own workspace. A turn-end hook
 
 - **A checkout of the repo.** Start in the main checkout or in any worktree of it.
 - **A passing `jidoka doctor`.** Run it first. If it prints a `MISS`, show its output to the person and stop. The person fixes the machine. You do not. `jidoka new` and `jidoka start` refuse until `doctor` has a ready record for the config as it is now.
-- **Access to the tracker.** Run `jidoka config` and read `tracker.kind`. For `github`, read with `gh issue view <n> --comments`. For `linear`, use the person's Linear connector if the session has one. Otherwise, and for `none`, ask the person to paste the issue and its comments.
+- **Access to the tracker.** Run `jidoka config` and read `tracker.kind`. For `github`, read with `gh issue view <n> --json title,body,comments`. The plain `--comments` form can print nothing. For `linear`, use the person's Linear connector if the session has one. Otherwise, and for `none`, ask the person to paste the issue and its comments.
 - **The adapter line.** When the skill starts, the tool adapter adds one line that begins `jidoka:`. It gives the session id, the support level, and how to set a model tier for a subagent. Without that line, pass `--session hook` to `jidoka new` and `jidoka start`, report support level 0, and run every subagent on the session's own model.
 
 `jidoka help` lists every command.
@@ -48,7 +48,7 @@ The person may watch the session. Print one plain line:
 - when you start a subagent, and when it returns, with its result in one sentence;
 - each time you retry something that failed, with the count and the new approach.
 
-Run `jidoka note "<the same line>"` too, so the status line shows it.
+Run `jidoka note "<the same line>"` too, so the status line shows it. Before `jidoka new` there is no slice, and a note records nothing.
 
 **The repeat-failure rule.** The third time one failure comes back after code changes, stop changing code for it. Print the failure, its error, and each change you tried. Read `references/known-fixes.md` in the skill folder (`jidoka path skill` prints the folder). If no entry fits:
 
@@ -70,7 +70,7 @@ Run `jidoka step <n>` at the start of each step from 5 on, and again when you go
 
 Done when you can state the base and why.
 
-**3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add ../<folder> -b <branch> <base>`. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run `cd <worktree> && jidoka setup`. Then, when `app.api` in `jidoka config` has a `start` command, run `cd <worktree> && jidoka api start` in the background, so the API starts while you plan. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed. When the config has an API start, also wait until the API start is running or done.
+**3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add --no-track ../<folder> -b <branch> <base>`. Without `--no-track`, a remote base becomes the branch's upstream. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run `cd <worktree> && jidoka setup`. Then, when `app.api` in `jidoka config` has a `start` command, run `cd <worktree> && jidoka api start` in the background, so the API starts while you plan. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed. When the config has an API start, also wait until the API start is running or done.
 
 **4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. If it refuses because of the issue key, show the person its message and stop. The person corrects `tracker.key` in the config. No slice exists yet, so do not run `jidoka block`. Then fill `$(jidoka dir)/slice.md`.
 - Every criterion needs a source (an issue line, a mock, a recorded decision, or the reference) and a named check.
@@ -127,10 +127,10 @@ Done when each criterion with a spec check has a `RED` line in `tdd.log`, and ea
 
 **9. Check in the app.** Follow `references/app-check.md`. Save every capture under `$(jidoka dir)/evidence/`. Done when each criterion decided by `screen` has every capture variant that `app.captures` asks for, or the report says which capture is missing and why.
 
-**10. Fresh review.** Find `review-brief.md` in the templates folder (`jidoka path templates`). Fill it, and send it to a fresh subagent on the strong tier that has not seen your reasoning. If `skills.extraReview` names a skill, run it beside the brief, never instead of it. Fix each real finding on correctness, spec, coverage, comments and prior art. For a prior-art **propose** finding, write the package proposal that the prior-art rule describes, then run `jidoka block`. Reject the other findings, and give the reason in the report. Record each return to an earlier step. Run `cd <worktree> && jidoka step 7` before you fix a finding. Run `cd <worktree> && jidoka step 9` before you retake a capture. Run `cd <worktree> && jidoka step 10` when you go back to the review. After the fixes, list the files that each fix commit changed (`git show --stat` or `git diff --name-only` on the fix commits). Retake only the captures of the criteria whose screens those files change. Keep every other capture. In the report, name the captures you retook, and say why you retook each one. Done when each finding is fixed or rejected with a reason.
+**10. Fresh review.** Run `cd <worktree> && jidoka check` first. It writes `comments-added.txt`, which the reviewer reads, and it shows the failures to fix before the review. Find `review-brief.md` in the templates folder (`jidoka path templates`). Fill it, and send it to a fresh subagent on the strong tier that has not seen your reasoning. If `skills.extraReview` names a skill, run it beside the brief, never instead of it. Fix each real finding on correctness, spec, coverage, comments and prior art. For a prior-art **propose** finding, write the package proposal that the prior-art rule describes, then run `jidoka block`. Reject the other findings, and give the reason in the report. Record each return to an earlier step. Run `cd <worktree> && jidoka step 7` before you fix a finding. Run `cd <worktree> && jidoka step 9` before you retake a capture. Run `cd <worktree> && jidoka step 10` when you go back to the review. After the fixes, list the files that each fix commit changed (`git show --stat` or `git diff --name-only` on the fix commits). Retake only the captures of the criteria whose screens those files change. Keep every other capture. In the report, name the captures you retook, and say why you retook each one. Done when each finding is fixed or rejected with a reason.
 
 **11. Report.** Replace every `TODO` in `$(jidoka dir)/report.md`.
-- Paste real command output, and the output of `jidoka elapsed --steps`.
+- Paste real command output, and the output of `jidoka elapsed --steps`. For the gate output, run `cd <worktree> && jidoka check` now. Until the report is complete, it fails "report written". That failure is expected here.
 - Never describe a capture you did not take.
 - Write "Check by hand" for a coworker who has not read the report.
 - Give the support level from the adapter line (0 without one), and every waiver that `jidoka config` lists.
@@ -179,6 +179,8 @@ Run `jidoka block "<what you need>"` and stop when:
 - the slice needs the work of another issue first. Start the reason with "Waiting for <issue>:".
 
 A blocked slice with a clear question is a good outcome. A pass reached by weakening a check is not.
+
+**After the person answers a block.** Run `cd <worktree> && jidoka start --session <id>` to turn the gate on again. Run `jidoka step` for the step you go back to, and go on from there. If the answer changed the config, the person runs `jidoka allow --config` first; `jidoka start` refuses until then.
 
 ## The gate
 
