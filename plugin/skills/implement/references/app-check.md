@@ -20,14 +20,16 @@ Use `app.server`.
 1. Run `cd <worktree> && jidoka check`.
 2. Run `cd <worktree> && jidoka serve <port> [api origin]`.
 3. Use a free port. If `app` gives a port rule, that rule wins.
-4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it.
+4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it, and so does `jidoka serve --stop` when the person asks for that only.
+5. After a fix, run `jidoka check` for a new build before you retake a capture. The server reads the build from disk, so a reload shows it.
 
 **`dev-server`.** Jidoka starts one dev server for each slice, in the slice's worktree.
 
 1. Run `cd <worktree> && jidoka api status`. If nothing answers, run `cd <worktree> && jidoka api start`. This can take minutes. Use a 10-minute timeout, or run it in the background.
 2. Run `cd <worktree> && jidoka serve`. It prints `dev server on http://localhost:<port>`. Open that URL. Use the same URL for `jidoka login --url`.
 3. If `jidoka serve` refuses, run `jidoka block` with its message.
-4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it.
+4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it, and so does `jidoka serve --stop` when the person asks for that only.
+5. After a fix, run `cd <worktree> && jidoka serve --restart` before you retake a capture, unless the page already shows the fix. A dev server that watches the files shows it after a reload.
 
 ## Log in
 

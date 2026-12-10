@@ -34,6 +34,7 @@ One slice (run inside its worktree)
   allow --config              (the person only) accept the config, gate and guardrail files as they are now
   serve [port] [api origin]   serve the slice: the gate's build on a port, or with app.server
                               "dev-server", a dev server on the first free port of app.dev.ports
+  serve --stop | --restart    stop the slice's server, or start it again on the same port
   login [role] [--url <origin>] [--clear]
                               run app.login and give its values to the browser for the app's origin
                               (default: the server this slice runs, else app.url)

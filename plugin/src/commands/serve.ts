@@ -10,9 +10,9 @@ import { isFile, readLine, readText, writeText } from '../files.ts';
 import { NAME, envValue } from '../name.ts';
 import { answers, corsAllows, portIsFree } from '../net.ts';
 import { SRC } from '../paths.ts';
-import { isRunning, runningFromFile, startDetached } from '../procs.ts';
+import { isRunning, runningFromFile, startDetached, stopTree } from '../procs.ts';
 import { file } from '../slice.ts';
-import { fail, neededSlice, say, warn } from './common.ts';
+import { fail, neededSlice, parseOptions, say, warn } from './common.ts';
 
 const DEFAULT_DEV_WAIT_SECONDS = 180;
 
@@ -110,23 +110,48 @@ async function serveDev(dir: string, worktree: string, config: Config, portArg: 
   say(`dev server on http://localhost:${port}${api ? ` (API: ${api})` : ''}`);
 }
 
+// Stops the slice's server and forgets its port. Returns the port it used, if one ran.
+async function stopServer(dir: string): Promise<string | undefined> {
+  const pidFile = file(dir, 'serve.pid');
+  const port = readLine(file(dir, 'serve.port')) || undefined;
+  const running = runningFromFile(pidFile);
+  if (running) {
+    await stopTree(Number(readLine(pidFile)));
+  }
+  rmSync(pidFile, { force: true });
+  rmSync(file(dir, 'serve.port'), { force: true });
+  return running ? port : undefined;
+}
+
 export async function serve(args: string[]): Promise<number> {
   const dir = neededSlice();
-  if (args.length > 2) fail(`usage: ${NAME} serve [port] [api origin]`);
-  const [portArg, apiArg] = args;
+  const { positional, set } = parseOptions(args, [], ['--stop', '--restart']);
+  if (positional.length > 2 || (set.has('--stop') && (set.has('--restart') || positional.length > 0))) {
+    fail(`usage: ${NAME} serve [port] [api origin] [--restart] | ${NAME} serve --stop`);
+  }
+  if (set.has('--stop')) {
+    const port = await stopServer(dir);
+    say(port ? `stopped the server on port ${port}` : 'no server runs for this slice');
+    return 0;
+  }
+  const [portArg, apiArg] = positional;
   const worktree = readLine(file(dir, 'worktree'));
   const { config } = loadConfig(worktree);
-  if (runningFromFile(file(dir, 'serve.pid'))) {
-    say(`already serving on http://localhost:${readLine(file(dir, 'serve.port'))}`);
+  let port: string | undefined = portArg;
+  if (set.has('--restart')) {
+    const previous = await stopServer(dir);
+    port ??= previous;
+  } else if (runningFromFile(file(dir, 'serve.pid'))) {
+    say(`already serving on http://localhost:${readLine(file(dir, 'serve.port'))}. To serve new code, run '${NAME} serve --restart'`);
     return 0;
   }
   if (config.app.server === 'developer') {
     fail(`app.server is "developer": the person runs the dev server. Open ${config.app.url ?? 'the app URL'}`);
   }
   if (config.app.server === 'dev-server') {
-    await serveDev(dir, worktree, config, portArg);
+    await serveDev(dir, worktree, config, port);
   } else {
-    await serveBuild(dir, worktree, config, portArg, apiArg);
+    await serveBuild(dir, worktree, config, port, apiArg);
   }
   return 0;
 }
