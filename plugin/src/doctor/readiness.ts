@@ -212,7 +212,7 @@ function loginRow(context: Readiness): Row {
     return note(
       'login: the config has an in-app check (app.url or app.captures) and no app.login',
       'A slice can check only the screens that need no login. If a screen needs one, set app.login to a command',
-      'that prints the login state for a test account. At step 1, a slice that needs a login proposes such a script in its plan.',
+      'that prints the login state for a test account. A slice that needs a login proposes such a script in its plan at step 5.',
     );
   }
   const what = `login: ${login.join(' ')}`;

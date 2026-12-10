@@ -346,6 +346,19 @@ describe('the shared API, setup and the dev server', () => {
       assert.match(box.jidoka(['serve', '--stop']).stdout, /no server runs/);
     });
 
+    it('restarts on the recorded port when the old server already ended', async () => {
+      const port = await freePort();
+      await devConfig([await freePort(), port], `http://localhost:${port}`);
+      box.newSlice();
+      assert.equal(box.jidoka(['api', 'start']).status, 0);
+      assert.equal(box.jidoka(['serve', String(port)]).status, 0);
+      process.kill(-Number(read(box.sliceFile('serve.pid')).trim()), 'SIGKILL');
+      const restarted = box.jidoka(['serve', '--restart']);
+      assert.equal(restarted.status, 0, restarted.stderr);
+      assert.match(restarted.stdout, new RegExp(`dev server on http://localhost:${port}`));
+      box.jidoka(['serve', '--stop']);
+    });
+
     it('refuses when the API does not accept the dev server origin, and starts nothing', async () => {
       const port = await freePort();
       await devConfig([port], 'http://localhost:1');

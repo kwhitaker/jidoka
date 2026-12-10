@@ -72,7 +72,7 @@ Done when you can state the base and why.
 
 **3. Workspace.** Read `workspace` in the config. For `worktree`, run `git worktree add --no-track ../<folder> -b <branch> <base>`. Without `--no-track`, a remote base becomes the branch's upstream. When the slice id already starts with `<main checkout folder>-`, the folder is the slice id. Otherwise the folder is `<main checkout folder>-<slice id>`. For example, `shop` and `shop-123` give `../shop-123`. `shop` and `abc-12` give `../shop-abc-12`. The branch name follows the repo's branch convention from its agent instructions. Without one, use `<slice id>-<short slug>`. For `checkout`, work in the main checkout on a new branch, and only when no other slice is active there. Run `cd <worktree> && jidoka setup`. Then, when `app.api` in `jidoka config` has a `start` command, run `cd <worktree> && jidoka api start` in the background, so the API starts while you plan. Change the issue's status in the tracker only if `tracker.mayChangeStatus` is true. Done when the workspace is on its branch and setup passed. When the config has an API start, also wait until the API start is running or done.
 
-**4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. If it refuses because of the issue key, show the person its message and stop. The person corrects `tracker.key` in the config. No slice exists yet, so do not run `jidoka block`. Then fill `$(jidoka dir)/slice.md`.
+**4. Slice file.** Run `cd <worktree> && jidoka new <slice id> --base <base> --session <id from the adapter line, or hook>`. If it refuses because of the issue key, show the person its message and stop. The person corrects `tracker.key` in the config and runs `jidoka doctor` again. No slice exists yet, so do not run `jidoka block`. Then fill `$(jidoka dir)/slice.md`.
 - Every criterion needs a source (an issue line, a mock, a recorded decision, or the reference) and a named check.
 - A spec check has this form: `<spec file>`: "<test name>". The gate checks that the file holds a test with that name, so the name you write is the name the test must get.
 - Where the issue gives no criteria, draft them and mark each "drafted, needs the person".
@@ -104,14 +104,14 @@ After the person says yes to the login proposal, write the script and set `app.l
 - Write tests by the testing rule and the test facts that `jidoka rules` lists.
 - The test must fail on an assertion before its implementation exists. A build error is not a red test. A unit that does not exist yet starts as a stub: its inputs and no behaviour.
 - Record each red with `jidoka red <spec> "<test name>"…`. Never write a `RED` or `AGAIN` line into `tdd.log` by hand. Notes on other lines are fine.
-- After its red, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. `jidoka red` refuses a second red without a reason. The report must name each test recorded again.
+- After its red, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. Without `--reason`, `jidoka red` skips a test that already has a red and records nothing for it. The report must name each test recorded again.
 - To run a spec without recording, use `jidoka test <spec>`. Never call the test runner directly. Both commands take the test lock.
 - If a criterion and a test conflict, run `jidoka block` and say which.
 
 Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR.
 
 Commit rules:
-- The subject starts with the prefix that `jidoka new` printed, and matches `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
+- The subject starts with the prefix that `jidoka new` printed (also in the slice file, as "Commit subject prefix"), and matches `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
 - The body is optional. It has at most `commits.maxBodyLines` lines. Use bullets only if `commits.bullets` is true.
 - The body says only what the diff cannot show: why the change was needed, a decision and its reason, or the cause of a bug.
 - Write short, plain sentences with one idea each.

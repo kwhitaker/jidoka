@@ -3,6 +3,7 @@
 - Worktree: `{{worktree}}`
 - Base: `{{base}}`
 - Gate: `{{gate}}`
+- Commit subject prefix: {{prefix}}
 - Issue: {{link to the issue}}
 - PR policy: {{single | propose | split}}
 - Risk tier: {{full read | guided read | evidence}}

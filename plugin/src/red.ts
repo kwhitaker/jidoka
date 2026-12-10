@@ -191,20 +191,25 @@ export async function recordReds(options: SpecOptions & { names: string[]; reaso
   }
   const earlier = earlierReds(tddLog);
   const repeats = options.names.filter((name) => earlier.has(`${rel}\t${name}`));
-  if (repeats.length > 0 && reason === undefined) {
+  // Without a reason, a test that already has a red is skipped, so a call can be run again after
+  // one of its names was refused.
+  const names = reason === undefined ? options.names.filter((name) => !repeats.includes(name)) : options.names;
+  if (reason === undefined) {
     for (const name of repeats) {
-      refuse(
-        `"${name}" already has a red (${earlier.get(`${rel}\t${name}`)}). A test is frozen after its red. ` +
-          `If it had to change, record it again with --reason "<why it changed>". The report must explain it.`,
+      console.log(
+        `skipped "${name}": it already has a red (${earlier.get(`${rel}\t${name}`)}) and is frozen. ` +
+          `If the test changed, record it again with --reason "<why it changed>".`,
       );
     }
-    return 1;
+  }
+  if (names.length === 0) {
+    return 0;
   }
   const result = await runOrRefuse(options);
   if (!result) return 1;
   const extra = options.runner.assertionPatterns ?? [];
   let refused = 0;
-  for (const name of options.names) {
+  for (const name of names) {
     const judgement = judge(result.tests, options.spec, name, extra);
     if ('refusal' in judgement) {
       refuse(judgement.refusal);

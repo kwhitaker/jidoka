@@ -75,6 +75,7 @@ describe('browser login state', () => {
     assert.throws(() => parseLoginOutput('{"cookies":[]}'), /no string values and no cookies/);
     assert.throws(() => parseLoginOutput('{"cookies":"session=s"}'), /list of Set-Cookie lines/);
     assert.throws(() => parseLoginOutput('{"cookies":[{"name":"session"}]}'), /list of Set-Cookie lines/);
+    assert.throws(() => parseLoginOutput('{"cookies":["=nameless"]}'), /no name=value pair/);
   });
 
   it('reads a Set-Cookie line as a cookie of the app host and ignores its Domain', () => {
@@ -106,6 +107,9 @@ describe('browser login state', () => {
     const expires = cookieFromHeader('token=t; Expires=Thu, 01 Jan 2026 00:00:00 GMT', ORIGIN).expires;
     assert.equal(expires, Date.UTC(2026, 0, 1) / 1000);
     assert.throws(() => cookieFromHeader('=t', ORIGIN), /no name=value pair/);
+    const now = Date.UTC(2026, 0, 1);
+    const both = cookieFromHeader('token=t; Expires=Thu, 01 Jan 2099 00:00:00 GMT; Max-Age=60', ORIGIN, now);
+    assert.equal(both.expires, now / 1000 + 60);
   });
 
   it('replaces the cookies of the origin host and keeps those of other hosts', () => {

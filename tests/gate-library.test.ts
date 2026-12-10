@@ -205,8 +205,16 @@ describe('gate library', () => {
       write(join(sliceDir, 'report.md'), 'Comments added: 0\n');
       const result = lib().reportWritten();
       assert.equal(result.passed, false);
-      assert.match(result.lines.join('\n'), /does not name "saves" \(src\/a\.spec\.ts\), which was recorded red again/);
-      write(join(sliceDir, 'report.md'), 'Comments added: 0\n"saves": the spec clicked the wrong button.\n');
+      assert.match(result.lines.join('\n'), /does not name "saves" \(src\/a\.spec\.ts\) under "## Tests recorded red again"/);
+      write(
+        join(sliceDir, 'report.md'),
+        'Comments added: 0\n## Acceptance criteria\n"saves"\n## Tests recorded red again\n\nNone\n## Deviations\nNone\n',
+      );
+      assert.equal(lib().reportWritten().passed, false);
+      write(
+        join(sliceDir, 'report.md'),
+        'Comments added: 0\n## Tests recorded red again\n\n"saves": the spec clicked the wrong button.\n## Deviations\nNone\n',
+      );
       assert.equal(lib().reportWritten().passed, true);
     });
 

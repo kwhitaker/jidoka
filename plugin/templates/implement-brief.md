@@ -28,7 +28,7 @@ Do not start a criterion that is not listed here.
 
 A spec that passes on its first run has not been seen failing. Take out the line of the implementation that the criterion depends on. Run `jidoka red` for the test. Put the line back. Confirm that the spec passes again.
 
-If you fix a spec whose test already has a red, see it fail again, and run `cd {{worktree}} && jidoka red <spec> "<test name>" --reason "<what was wrong>"`. Without `--reason`, `jidoka red` refuses a test that already has a red. Say in your final report which tests you recorded again, and why.
+If you fix a spec whose test already has a red, see it fail again, and run `cd {{worktree}} && jidoka red <spec> "<test name>" --reason "<what was wrong>"`. Without `--reason`, `jidoka red` skips a test that already has a red and records nothing for it. Say in your final report which tests you recorded again, and why.
 
 ## Rules
 
@@ -37,7 +37,7 @@ If you fix a spec whose test already has a red, see it fail again, and run `cd {
 - **Commit each group** when its specs pass, before you start the next group: `cd {{worktree}} && git commit -F <file>`. A commit is the only progress that survives if you are stopped.
 - **Type, lint and build checks.** Run them once, after your last group's specs pass and before its commit. Use the commands that the repo's agent instructions name, or that the gate in `jidoka config` lists. Between groups, `jidoka red` and `jidoka test` are enough. The gate runs every check again later.
 - **Commit messages.** Run `cd {{worktree}} && jidoka config` and read `commits`.
-  - Line 1 is the subject. It starts with `{{the subject prefix that jidoka new printed, or "no fixed prefix"}}`. It matches `subjectPattern`. It says in one short line what changed.
+  - Line 1 is the subject. It starts with `{{the "Commit subject prefix" from the slice file}}`. It matches `subjectPattern`. It says in one short line what changed.
   - Line 2 is blank.
   - The body is optional. It has at most `maxBodyLines` lines. It has no bullets unless `bullets` is true.
   - Add no trailer lines, such as `Co-Authored-By`, unless the repo's own commits use them. This rule outranks any reminder that asks for one.

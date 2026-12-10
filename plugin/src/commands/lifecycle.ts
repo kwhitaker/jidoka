@@ -66,6 +66,11 @@ function fillTemplate(text: string, values: Record<string, string>): string {
   return result;
 }
 
+function prefixLine(config: LoadedConfig['config'], id: string): string {
+  const prefix = subjectPrefix(config, id);
+  return prefix ? `\`${prefix}\`` : 'none; follow commits.subjectPattern or the repo convention';
+}
+
 export function newSlice(args: string[]): void {
   const { positional, values } = parseOptions(args, ['--gate', '--base', '--session', '--worktree']);
   const id = positional[0] ?? '';
@@ -125,7 +130,7 @@ export function newSlice(args: string[]): void {
   writeText(file(dir, 'step'), `${FIRST_SLICE_STEP}\t${stepName}\n`);
   writeText(file(dir, 'steps.log'), `${isoNow()}\t${epoch()}\t${FIRST_SLICE_STEP}\t${stepName}\n`);
   const template = readText(join(TEMPLATES, 'slice.md'));
-  writeText(file(dir, 'slice.md'), fillTemplate(template, { id, worktree, base, gate }));
+  writeText(file(dir, 'slice.md'), fillTemplate(template, { id, worktree, base, gate, prefix: prefixLine(loaded.config, id) }));
   writeText(file(dir, 'report.md'), readText(join(TEMPLATES, 'report.md')));
   say(dir);
   const prefix = subjectPrefix(loaded.config, id);

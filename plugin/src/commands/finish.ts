@@ -37,7 +37,7 @@ async function clearSlice(dir: string): Promise<void> {
     }
     say('stopped the slice server');
   }
-  for (const name of ['serve.pid', 'serve.port', 'serve.log']) {
+  for (const name of ['serve.pid', 'serve.port', 'serve.api', 'serve.log']) {
     rmSync(file(dir, name), { force: true });
   }
   const build = file(dir, 'build');

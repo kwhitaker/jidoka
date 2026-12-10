@@ -274,10 +274,11 @@ export function createLibrary(slice: GateSlice): GateLibrary {
       }
       const refs = [...new Set(text.match(/evidence\/[A-Za-z0-9._/-]+/g) ?? [])].sort();
       const lines: string[] = [];
+      const againSection = /^## Tests recorded red again\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text)?.[1] ?? '';
       for (const again of againLines(join(slice.dir, 'tdd.log'))) {
-        if (!text.includes(again.name)) {
+        if (!againSection.includes(again.name)) {
           lines.push(
-            `report.md does not name "${again.name}" (${again.spec}), which was recorded red again. Say why it changed and why the change does not weaken it.`,
+            `report.md does not name "${again.name}" (${again.spec}) under "## Tests recorded red again". It was recorded red again: say why it changed and why the change does not weaken it.`,
           );
         }
       }

@@ -133,12 +133,17 @@ writeFileSync(file, ${JSON.stringify(JSON.stringify(report))});
     return read(join(sliceDir, 'tdd.log')).split('\n').filter((line) => line.startsWith('RED'));
   }
 
-  it('refuses a second red for a test without a reason, and runs nothing', async () => {
+  it('skips a test that already has a red when no reason is given', async () => {
     fakeRunner(failing);
     assert.equal(await recordReds(options), 0);
+    assert.equal(await recordReds({ ...options, names: ['saves', 'loads'] }), 0);
+    const lines = redLines();
+    assert.equal(lines.length, 2);
+    assert.match(lines[1] ?? '', /\tloads\t/);
     write(join(dir, 'bin', 'fake-vitest'), 'throw new Error("must not run");\n');
-    assert.equal(await recordReds({ ...options, names: ['loads', 'saves'] }), 1);
-    assert.equal(redLines().length, 1);
+    assert.equal(await recordReds({ ...options, names: ['saves'] }), 0);
+    assert.equal(redLines().length, 2);
+    assert.deepEqual(againLines(join(sliceDir, 'tdd.log')), []);
   });
 
   it('records a second red with its reason as an AGAIN line', async () => {

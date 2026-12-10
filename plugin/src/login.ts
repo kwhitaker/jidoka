@@ -155,6 +155,9 @@ export function parseLoginOutput(output: string): LoginOutput {
   for (const [key, value] of Object.entries(rest)) {
     if (typeof value === 'string') localStorage[key] = value;
   }
+  for (const line of cookies ?? []) {
+    cookieFromHeader(line, 'http://localhost');
+  }
   const login = { localStorage, cookies: cookies ?? [] };
   if (Object.keys(login.localStorage).length === 0 && login.cookies.length === 0) {
     throw new Error('the login command printed no string values and no cookies');
