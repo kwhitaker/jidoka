@@ -119,7 +119,7 @@ describe('Claude Code status module', () => {
       const { order, result } = await start(fake);
       assert.deepEqual(order, ['next shown=0']);
       assert.equal(result, 'next-result');
-      assert.match(fake.shown.at(-1) ?? '', /^ab-1 · .*running · 7\/13 Tests/);
+      assert.match(fake.shown.at(-1) ?? '', /^ab-1 · .*running · 7\/12 Tests/);
     });
 
     it('shows nothing for a session with no slice', async () => {

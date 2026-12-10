@@ -76,7 +76,7 @@ For a fit, name each criterion that needs data or a role that the in-app login (
 
 Choose one of these for each, before the plan:
 
-- Create the data during step 10, under the rules in `app-check.md` ("Test data").
+- Create the data during step 9, under the rules in `app-check.md` ("Test data").
 - Write "by hand: <the data or role>" in the criterion's "Checked by" column. It then goes to "Check by hand" in the report.
 
 Show each choice in the plan at step 5, so the person can approve it.

@@ -59,7 +59,7 @@ Run `jidoka note "<the same line>"` too, so the status line shows it.
 
 **A restarted session.** If `jidoka status` already lists a slice for this issue, do not start again. Read its slice file, `tdd.log` and report, and go on from the step it shows. From step 6 on, first run `cd <worktree> && jidoka start --session <id>`, so the gate applies to this session. On a blocked slice, do this only after the person answered the block. If the slice waited on another issue and that issue's branch now exists, run `cd <worktree> && git fetch && jidoka base <that branch>`.
 
-Run `jidoka step <n>` at the start of each step from 5 on, and again when you go back to an earlier step (for example to 8, to fix a review finding). Each time the kind of work changes to the work of an earlier step, run `jidoka step` for that step first. The status line shows only the step you last recorded. `jidoka new` records step 4.
+Run `jidoka step <n>` at the start of each step from 5 on, and again when you go back to an earlier step (for example to 7, to fix a review finding). Each time the kind of work changes to the work of an earlier step, run `jidoka step` for that step first. The status line shows only the step you last recorded. `jidoka new` records step 4.
 
 **1. Read the issue.** Read the issue, its comments, and the issues that block it, as `tracker.kind` says. Judge the fit with `references/fit.md`. It gives the verdict lines. On a poor fit, or an issue that is not ready, print the verdict line and stop. On weak requirements: if `skills.requirements` names a skill, suggest that the person run it on the issue. Otherwise offer the built-in pass. Ask the person the questions that would make each criterion checkable, one at a time. Draft criteria from the answers. Stop until the person answers. When a criterion needs a screen behind a login and `app.login` is not set in `jidoka config`, look for what the repo already has to log in a test account: seed users, fixture routes, a dev login route, or test accounts its docs name. Do not write anything yet. Done when you read the issue, its comments and its blockers, and printed the fit verdict.
 
@@ -100,37 +100,36 @@ After the person says yes to the login proposal, write the script and set `app.l
 
 **6. Start.** Run `cd <worktree> && jidoka start --session <id>`. If it prints the API-code note, say in the plan's report that the in-app check does not cover that part, and check it with tests. Done when it says the gate is on.
 
-**7. Tests.** Write tests by the testing rule and the test facts that `jidoka rules` lists. Add these rules:
-- Each criterion's test must fail on an assertion before its implementation exists.
-- After that, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. `jidoka red` refuses a second red without a reason. The report must name each test recorded again.
-- A build error is not a red test. A unit that does not exist yet starts as a stub: its inputs and no behaviour.
+**7. Tests and code.** Implement subagents on the fast tier do this step (see Subagents). They write the tests and the code together, one commit group at a time. Run `jidoka step 7` once before the first batch. These rules hold for each criterion with a spec check:
+- Write tests by the testing rule and the test facts that `jidoka rules` lists.
+- The test must fail on an assertion before its implementation exists. A build error is not a red test. A unit that does not exist yet starts as a stub: its inputs and no behaviour.
 - Record each red with `jidoka red <spec> "<test name>"…`. Never write a `RED` or `AGAIN` line into `tdd.log` by hand. Notes on other lines are fine.
+- After its red, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. `jidoka red` refuses a second red without a reason. The report must name each test recorded again.
 - To run a spec without recording, use `jidoka test <spec>`. Never call the test runner directly. Both commands take the test lock.
 - If a criterion and a test conflict, run `jidoka block` and say which.
 
-Done when each criterion with a spec check has a `RED` line in `tdd.log`.
-
-**8. Implement.** Use fast-tier subagents (see Subagents). Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR.
+Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR.
 
 Commit rules:
 - The subject starts with the prefix that `jidoka new` printed, and matches `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
 - The body is optional. It has at most `commits.maxBodyLines` lines. Use bullets only if `commits.bullets` is true.
 - The body says only what the diff cannot show: why the change was needed, a decision and its reason, or the cause of a bug.
 - Write short, plain sentences with one idea each.
+- Add no trailer lines, such as `Co-Authored-By`, unless the repo's own commits use them.
 
 A good body: "Parse the date once, in the loader. The view had three copies that disagreed on time zones."
 
 A body that is too long: a list of every field, state and input the new component handles.
 
-Done when each commit group is committed and its specs pass.
+Done when each criterion with a spec check has a `RED` line in `tdd.log`, and each commit group is committed and its specs pass.
 
-**9. Reuse pass.** Follow `references/reuse.md` on the slice's own diff, in a fast-tier subagent. Commit the result as its own commit. Done when the commit exists, or you recorded that the pass changed nothing.
+**8. Reuse pass.** Follow `references/reuse.md` on the slice's own diff, in a fast-tier subagent. Commit the result as its own commit. Done when the commit exists, or you recorded that the pass changed nothing.
 
-**10. Check in the app.** Follow `references/app-check.md`. Save every capture under `$(jidoka dir)/evidence/`. Done when each criterion decided by `screen` has every capture variant that `app.captures` asks for, or the report says which capture is missing and why.
+**9. Check in the app.** Follow `references/app-check.md`. Save every capture under `$(jidoka dir)/evidence/`. Done when each criterion decided by `screen` has every capture variant that `app.captures` asks for, or the report says which capture is missing and why.
 
-**11. Fresh review.** Find `review-brief.md` in the templates folder (`jidoka path templates`). Fill it, and send it to a fresh subagent on the strong tier that has not seen your reasoning. If `skills.extraReview` names a skill, run it beside the brief, never instead of it. Fix each real finding on correctness, spec, coverage, comments and prior art. For a prior-art **propose** finding, write the package proposal that the prior-art rule describes, then run `jidoka block`. Reject the other findings, and give the reason in the report. Record each return to an earlier step. Run `cd <worktree> && jidoka step 8` before you fix a finding. Run `cd <worktree> && jidoka step 10` before you retake a capture. Run `cd <worktree> && jidoka step 11` when you go back to the review. After the fixes, list the files that each fix commit changed (`git show --stat` or `git diff --name-only` on the fix commits). Retake only the captures of the criteria whose screens those files change. Keep every other capture. In the report, name the captures you retook, and say why you retook each one. Done when each finding is fixed or rejected with a reason.
+**10. Fresh review.** Find `review-brief.md` in the templates folder (`jidoka path templates`). Fill it, and send it to a fresh subagent on the strong tier that has not seen your reasoning. If `skills.extraReview` names a skill, run it beside the brief, never instead of it. Fix each real finding on correctness, spec, coverage, comments and prior art. For a prior-art **propose** finding, write the package proposal that the prior-art rule describes, then run `jidoka block`. Reject the other findings, and give the reason in the report. Record each return to an earlier step. Run `cd <worktree> && jidoka step 7` before you fix a finding. Run `cd <worktree> && jidoka step 9` before you retake a capture. Run `cd <worktree> && jidoka step 10` when you go back to the review. After the fixes, list the files that each fix commit changed (`git show --stat` or `git diff --name-only` on the fix commits). Retake only the captures of the criteria whose screens those files change. Keep every other capture. In the report, name the captures you retook, and say why you retook each one. Done when each finding is fixed or rejected with a reason.
 
-**12. Report.** Replace every `TODO` in `$(jidoka dir)/report.md`.
+**11. Report.** Replace every `TODO` in `$(jidoka dir)/report.md`.
 - Paste real command output, and the output of `jidoka elapsed --steps`.
 - Never describe a capture you did not take.
 - Write "Check by hand" for a coworker who has not read the report.
@@ -138,7 +137,7 @@ Done when each commit group is committed and its specs pass.
 
 Then run `jidoka evidence`. Done when no `TODO` is left and the evidence page exists.
 
-**13. Stop.** Run `jidoka check`. It must print `gate: pass`. Then run `jidoka evidence --auto-open`. Leave any server the slice started running: the person reviews against it. End with a review message and nothing else, in this form:
+**12. Stop.** Run `jidoka check`. It must print `gate: pass`. Then run `jidoka evidence --auto-open`. Leave any server the slice started running: the person reviews against it. End with a review message and nothing else, in this form:
 
 ```
 Review <slice id>
@@ -189,7 +188,7 @@ A blocked slice with a clear question is a good outcome. A pass reached by weake
 - the diff adds no skipped or focused test, no lint disable, and no type-check ignore;
 - the test count does not drop;
 - each spec and test named in "Checked by" exists and has a recorded red;
-- commit messages have the shape from step 8;
+- commit messages have the shape from step 7;
 - the suppression baseline does not grow;
 - no added comment names an issue, a PR or a review, holds dead code, or draws a divider;
 - no guarded path changed;

@@ -193,7 +193,7 @@ describe('hook, session and status', () => {
     box.jidoka(['note', 'batch 1 sent']);
     const line = box.jidoka(['line']).stdout;
     assert.match(line, /ab-1/);
-    assert.match(line, /7\/13 Tests/);
+    assert.match(line, /7\/12 Tests/);
     assert.match(line, /batch 1 sent/);
   });
 

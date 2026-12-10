@@ -1,6 +1,6 @@
 # Check it in the app
 
-Read this at step 5, to find the criteria that need data or a role the login does not give. Read it again at step 10, to do the check.
+Read this at step 5, to find the criteria that need data or a role the login does not give. Read it again at step 9, to do the check.
 
 Run `jidoka config` and read `app`. The check does what `app` says. It does not guess.
 

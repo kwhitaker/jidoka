@@ -1,6 +1,6 @@
 # Reuse pass
 
-Read this at step 9. You review the slice's own diff for reuse. This is not a review of taste.
+Read this at step 8. You review the slice's own diff for reuse. This is not a review of taste.
 
 Get the diff with `cd <worktree> && git diff <base>...HEAD`. Work only on code that this diff adds.
 

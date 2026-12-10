@@ -83,7 +83,7 @@ describe('status line', () => {
     await startStatusLine(fake.engine, ACTIVE);
     assert.equal(
       fake.lines.at(-1),
-      'ab-1 · 5m · running · 7/13 Tests · gate FAIL ×2: unit tests · 3m ago: write the specs',
+      'ab-1 · 5m · running · 7/12 Tests · gate FAIL ×2: unit tests · 3m ago: write the specs',
     );
   });
 
@@ -96,7 +96,7 @@ describe('status line', () => {
     });
     const fake = fakeEngine(files);
     await startStatusLine(fake.engine, ACTIVE);
-    assert.equal(fake.lines.at(-1), 'ab-1 · 5m · running · 7/13 Tests · gate 2/18: lockfile');
+    assert.equal(fake.lines.at(-1), 'ab-1 · 5m · running · 7/12 Tests · gate 2/18: lockfile');
   });
 
   it('a blocked slice shows what it needs', async () => {
@@ -108,7 +108,7 @@ describe('status line', () => {
     await startStatusLine(fake.engine, ACTIVE);
     assert.equal(
       fake.lines.at(-1),
-      'ab-1 · 5m · blocked · 7/13 Tests · no gate run · needs you: which API field?',
+      'ab-1 · 5m · blocked · 7/12 Tests · no gate run · needs you: which API field?',
     );
   });
 
@@ -125,6 +125,6 @@ describe('status line', () => {
     await startStatusLine(fake.engine, ACTIVE);
     files[`${DIR}/state`] = { text: 'passed\n' };
     await fake.tick();
-    assert.equal(fake.lines.at(-1), 'ab-1 · 5m · passed · 7/13 Tests · no gate run');
+    assert.equal(fake.lines.at(-1), 'ab-1 · 5m · passed · 7/12 Tests · no gate run');
   });
 });
