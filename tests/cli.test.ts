@@ -39,6 +39,16 @@ describe('cli lifecycle and gate', () => {
     write(box.sliceFile('report.md'), text);
   }
 
+  it('outside a slice, names each active slice with the command to run from its worktree', () => {
+    const none = box.jidoka(['allow', 'db/migrations/**'], { cwd: box.main });
+    assert.match(none.stderr, /No slice is active\./);
+    box.newSlice();
+    const run = box.jidoka(['allow', 'db/migrations/**'], { cwd: box.main });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /ab-1: {2}cd \S+ && jidoka allow 'db\/migrations\/\*\*'/);
+    assert.ok(run.stderr.includes(box.worktree.split(/[\\/]/).at(-1) ?? ''), run.stderr);
+  });
+
   it('new refuses the main checkout', () => {
     const result = box.jidoka(
       ['new', 'ab-1', '--gate', 'fake', '--base', box.base, '--session', 's1'],

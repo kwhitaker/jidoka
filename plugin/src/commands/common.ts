@@ -1,5 +1,6 @@
 import { NAME, envValue } from '../name.ts';
-import { file, findSlice, seenAgeSeconds, stateOf } from '../slice.ts';
+import { readLine } from '../files.ts';
+import { file, findSlice, seenAgeSeconds, sliceDirs, sliceId, stateOf } from '../slice.ts';
 
 export class CliError extends Error {}
 
@@ -17,10 +18,25 @@ export function fail(message: string): never {
   throw new CliError(message);
 }
 
+function shellWord(word: string): string {
+  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+}
+
+// The command again, from each active slice's worktree, so the person can copy the right line.
+function sliceHints(): string[] {
+  const command = [NAME, ...process.argv.slice(2)].map(shellWord).join(' ');
+  return sliceDirs().map((dir) => {
+    const worktree = readLine(file(dir, 'worktree'));
+    return `  ${sliceId(dir)}:  cd ${shellWord(worktree)} && ${command}`;
+  });
+}
+
 export function neededSlice(): string {
   const dir = findSlice(process.cwd());
   if (!dir) {
-    fail(`no slice is registered for ${process.cwd()}. Run ${NAME} from inside the slice worktree: cd <worktree> && ${NAME} ...`);
+    const hints = sliceHints();
+    const where = hints.length === 0 ? 'No slice is active.' : `Run it from the worktree of the slice it is for:\n${hints.join('\n')}`;
+    fail(`no slice is registered for ${process.cwd()}. ${where}`);
   }
   return dir;
 }
