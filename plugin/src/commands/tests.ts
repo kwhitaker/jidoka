@@ -1,12 +1,13 @@
 import { mkdirSync } from 'node:fs';
+import { relative, sep } from 'node:path';
 
 import { ConfigError, loadConfig } from '../config.ts';
 import { readLine } from '../files.ts';
 import { acquireLock, LOCK_BUSY } from '../lock.ts';
 import { NAME, envValue } from '../name.ts';
 import { stateHome, testLockPath } from '../paths.ts';
-import { recordReds, runOnly, type SpecOptions } from '../red.ts';
-import { loadRunner, testCommand } from '../runners.ts';
+import { recordReds, resolveSpec, runOnly, type SpecOptions } from '../red.ts';
+import { loadRunner, runnerFor, testCommand } from '../runners.ts';
 import { file } from '../slice.ts';
 import { fail, neededSlice, parseOptions, say, warnUnregistered } from './common.ts';
 
@@ -21,7 +22,16 @@ async function specOptions(dir: string, spec: string): Promise<SpecOptions> {
     }
     throw error;
   }
-  const runner = await loadRunner(loaded.config, loaded.dir);
+  const config = loaded.config;
+  let specPath = spec;
+  try {
+    const found = resolveSpec({ worktree, source: config.paths.source, spec, suffixes: config.paths.specSuffix });
+    specPath = relative(found.worktree, found.path).split(sep).join('/');
+  } catch {
+    // The red or test run reports the missing spec with its own message.
+  }
+  const chosen = runnerFor(config, specPath);
+  const runner = await loadRunner(config, loaded.dir, chosen.spec);
   return {
     sliceDir: dir,
     worktree,
@@ -29,7 +39,7 @@ async function specOptions(dir: string, spec: string): Promise<SpecOptions> {
     source: loaded.config.paths.source,
     suffixes: loaded.config.paths.specSuffix,
     runner,
-    command: testCommand(loaded.config, worktree, runner),
+    command: testCommand(chosen.command, worktree, runner),
   };
 }
 

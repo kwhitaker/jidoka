@@ -31,6 +31,8 @@ export type Config = {
   };
   testRunner: RunnerSpec;
   testCommand?: string[];
+  // Runners for the specs under some paths, as in a monorepo with two runners. The first match wins.
+  testRunners: PathRunner[];
   gates: Record<string, GateSpec>;
   commits: {
     subject?: string;
@@ -202,6 +204,22 @@ function parseCopy(value: Json | undefined): string[] {
   return list;
 }
 
+export type PathRunner = { paths: string[]; runner: RunnerSpec; command?: string[] };
+
+function parsePathRunners(value: Json | undefined): PathRunner[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ConfigError('testRunners must be a list of { "paths", "runner", "command" }');
+  return value.map((entry, index) => {
+    const where = `testRunners[${index}]`;
+    if (!isObject(entry) || entry.runner === undefined) throw new ConfigError(`${where} needs "paths" and "runner"`);
+    const paths = stringList(entry.paths, `${where}.paths`, []);
+    if (paths.length === 0) throw new ConfigError(`${where}.paths must list at least one glob`);
+    const runner: PathRunner = { paths, runner: parseRunner(entry.runner) };
+    if (entry.command !== undefined) runner.command = stringList(entry.command, `${where}.command`, []);
+    return runner;
+  });
+}
+
 function parseRunner(value: Json | undefined): RunnerSpec {
   if (value === undefined) {
     return 'vitest';
@@ -272,6 +290,7 @@ export function parseConfig(text: string): Config {
     },
     testRunner: parseRunner(raw.testRunner),
     testCommand,
+    testRunners: parsePathRunners(raw.testRunners),
     gates: parseGates(raw.gate),
     commits: {
       subject: optionalString(commits.subject, 'commits.subject'),

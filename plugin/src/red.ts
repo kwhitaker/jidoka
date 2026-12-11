@@ -69,7 +69,7 @@ function forwardSlashes(path: string): string {
   return path.split(sep).join('/');
 }
 
-function resolveSpec(options: SpecOptions): { path: string; worktree: string } {
+export function resolveSpec(options: Pick<SpecOptions, 'worktree' | 'source' | 'spec' | 'suffixes'>): { path: string; worktree: string } {
   const worktree = realpathSync(options.worktree);
   const sourceRoot = resolve(worktree, options.source);
   const candidates = [

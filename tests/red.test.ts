@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { join } from 'node:path';
 
 import { againLines, judge, recordReds, type SpecOptions } from '../plugin/src/red.ts';
-import type { TestResult } from '../plugin/src/runners.ts';
+import { parseConfig } from '../plugin/src/config.ts';
+import { runnerFor, type TestResult } from '../plugin/src/runners.ts';
 import vitest from '../plugin/runners/vitest.ts';
 import { fakeCommand, read, removeDir, tempDir, write } from './helpers.ts';
 
@@ -167,5 +168,28 @@ writeFileSync(file, ${JSON.stringify(JSON.stringify(report))});
     fakeRunner({ testResults: [] });
     assert.equal(await recordReds({ ...options, spec: 'other/b.spec.ts' }), 1);
     assert.throws(() => read(join(sliceDir, 'tdd.log')));
+  });
+});
+
+describe('runnerFor', () => {
+  const config = parseConfig(
+    JSON.stringify({
+      gate: [{ check: 'cleanTree' }],
+      testRunner: 'vitest',
+      testCommand: ['node', 'vitest-run.mjs'],
+      testRunners: [{ paths: ['apps/api/**'], runner: 'jest', command: ['pnpm', 'exec', 'jest'] }],
+    }),
+  );
+
+  it('gives a spec under a testRunners path its own runner and command', () => {
+    assert.deepEqual(runnerFor(config, 'apps/api/src/sweep.spec.ts'), { spec: 'jest', command: ['pnpm', 'exec', 'jest'] });
+  });
+
+  it('gives any other spec the default runner and command', () => {
+    assert.deepEqual(runnerFor(config, 'apps/web/src/a.spec.ts'), { spec: 'vitest', command: ['node', 'vitest-run.mjs'] });
+  });
+
+  it('refuses an entry without paths', () => {
+    assert.throws(() => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree' }], testRunners: [{ paths: [], runner: 'jest' }] })), /must list at least one glob/);
   });
 });

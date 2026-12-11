@@ -49,8 +49,10 @@ export function hashedFiles(loaded: LoadedConfig): HashedFile[] {
       files.push({ label: `gate ${name}: ${spec}`, path: fromConfigDir(spec, dir) });
     }
   }
-  if (typeof config.testRunner === 'object') {
-    files.push({ label: `test runner: ${config.testRunner.module}`, path: fromConfigDir(config.testRunner.module, dir) });
+  for (const spec of [config.testRunner, ...config.testRunners.map((entry) => entry.runner)]) {
+    if (typeof spec === 'object') {
+      files.push({ label: `test runner: ${spec.module}`, path: fromConfigDir(spec.module, dir) });
+    }
   }
   const { guardrails } = config;
   const pointers: (RulePointer | undefined)[] = [

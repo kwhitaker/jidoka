@@ -1,7 +1,8 @@
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { Config } from './config.ts';
+import type { Config, RunnerSpec } from './config.ts';
+import { matchesAny } from './glob.ts';
 import { isFile } from './files.ts';
 import { PLUGIN_ROOT } from './paths.ts';
 
@@ -48,8 +49,14 @@ function isRunner(value: unknown): value is TestRunner {
   return typeof candidate.name === 'string' && typeof candidate.runSpec === 'function';
 }
 
-export async function loadRunner(config: Config, configDir: string): Promise<TestRunner> {
-  const spec = config.testRunner;
+// The runner and command for one spec: the first testRunners entry whose paths match, else the default.
+export function runnerFor(config: Config, specPath: string): { spec: RunnerSpec; command?: string[] } {
+  const entry = config.testRunners.find((candidate) => matchesAny(specPath, candidate.paths));
+  if (entry) return { spec: entry.runner, command: entry.command };
+  return { spec: config.testRunner, command: config.testCommand };
+}
+
+export async function loadRunner(config: Config, configDir: string, spec: RunnerSpec = config.testRunner): Promise<TestRunner> {
   const path = typeof spec === 'string' ? BUILT_IN[spec] : isAbsolute(spec.module) ? spec.module : join(configDir, spec.module);
   if (!path || !isFile(path)) {
     throw new Error(`no test runner module at ${path ?? String(spec)}`);
@@ -76,9 +83,9 @@ export function packageExec(worktree: string): string[] {
 }
 
 // The command that starts the test runner: the config's, else the repo's own install of it.
-export function testCommand(config: Config, worktree: string, runner: TestRunner): string[] {
-  if (config.testCommand && config.testCommand.length > 0) {
-    return config.testCommand;
+export function testCommand(configured: string[] | undefined, worktree: string, runner: TestRunner): string[] {
+  if (configured && configured.length > 0) {
+    return configured;
   }
   return [...packageExec(worktree), runner.name];
 }
