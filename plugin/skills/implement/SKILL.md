@@ -145,6 +145,7 @@ Then run `jidoka evidence`. Done when no `TODO` is left and the evidence page ex
 Review <slice id>
 Evidence page: <file URL that jidoka evidence printed>
 App URL: <URL of the running app>
+Slice API: <URL of the slice API>
 Gate: pass on <short commit>
 
 Check by hand:
@@ -153,6 +154,8 @@ Check by hand:
 Open questions:
 1. <each question from the report's "Open questions" section, word for word>
 ```
+
+Write the `Slice API:` line only when the slice has a slice API. An `api` slice has no app of its own, and the root of its slice API shows an empty page. For an `api` slice, write `App URL: none (API only)`, and put the URL of the slice API on the `Slice API:` line. The person reviews the API calls on the evidence page.
 
 Copy the steps and the questions whole. Do not shorten them. Do not replace them with a count. The person works from this message. With no open questions, write `Open questions: none` on one line. Then stop. Done when `jidoka check` printed a pass on the current tree, and the message holds every step and every question.
 
