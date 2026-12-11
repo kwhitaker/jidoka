@@ -1,7 +1,7 @@
 // A multipart/form-data body for `http --form`. "name=value" is a text part; "name=@path" is a
 // file part. The evidence keeps each file's path in the repo (or only its name, for a file outside
 // the repo), its size and its type, never its bytes.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const TYPES: Record<string, string> = {
@@ -21,8 +21,18 @@ export class FormError extends Error {}
 
 export type FormBody = { data: FormData; record: Record<string, string> };
 
+// The same folder can have two spellings: a symlink, or a Windows 8.3 short name such as RUNNER~1.
+// The native realpath gives one spelling for both.
+function realOr(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
 function shownPath(path: string, repo: string): string {
-  const inRepo = relative(repo, path);
+  const inRepo = relative(realOr(repo), realOr(path));
   if (inRepo === '' || inRepo.startsWith('..') || isAbsolute(inRepo)) return basename(path);
   return inRepo.split(sep).join('/');
 }

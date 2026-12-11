@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -9,6 +10,7 @@ import { join } from 'node:path';
 import { callsFromReport, environmentVars } from '../plugin/clients/bruno.ts';
 import { REMOVED, redactHeaders, redactValue } from '../plugin/src/redact.ts';
 import { writeEvidencePage } from '../plugin/src/evidence-page.ts';
+import { formBody } from '../plugin/src/form-body.ts';
 import { read, write } from './helpers.ts';
 import { Sandbox } from './sandbox.ts';
 
@@ -119,6 +121,23 @@ describe('the Bruno adapter', () => {
 
   it('reads the vars of a named environment, without disabled ones', () => {
     assert.deepEqual(environmentVars('vars {\n  baseUrl: http://localhost:3000\n  ~old: x\n  empty: \n}\nvars:secret [\n  authToken\n]\n'), { baseUrl: 'http://localhost:3000', empty: '' });
+  });
+});
+
+describe('form evidence', () => {
+  it('names a file by its path in the repo when the repo path is spelled another way', (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'jidoka-form-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    write(join(root, 'repo', 'fixtures', 'doc.pdf'), '%PDF-1.4 fake');
+    try {
+      symlinkSync(join(root, 'repo'), join(root, 'link'), 'dir');
+    } catch {
+      t.skip('this system cannot make a folder symlink');
+      return;
+    }
+    const { record } = formBody(['file=@fixtures/doc.pdf'], join(root, 'repo'), join(root, 'link'));
+    assert.equal(record.file, '@fixtures/doc.pdf (13 bytes, application/pdf)');
+    assert.equal(formBody(['file=@doc.pdf'], join(root, 'repo', 'fixtures'), join(root, 'other')).record.file, '@doc.pdf (13 bytes, application/pdf)');
   });
 });
 
