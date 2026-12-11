@@ -80,6 +80,19 @@ function archive(dir: string, name: string): string {
   return destination;
 }
 
+function plural(count: number, one: string): string {
+  return `${count} ${one}${count === 1 ? '' : 's'}`;
+}
+
+// The evidence folder also holds the evidence page, which is not counted.
+function evidenceCounts(evidence: string): string {
+  const names = readdirSync(evidence);
+  const calls = names.filter((name) => name.endsWith('.api.json')).length;
+  const captures = names.filter((name) => /\.(png|jpe?g|webp)$/i.test(name)).length;
+  const parts = [plural(captures, 'capture'), plural(calls, 'API call')];
+  return parts.join(', ');
+}
+
 export async function done(args: string[]): Promise<void> {
   const { positional, set } = parseOptions(args, [], ['--worktree', '--delete-evidence']);
   const id = positional[0];
@@ -104,8 +117,9 @@ export async function done(args: string[]): Promise<void> {
   await clearSlice(dir, loaded);
   const evidence = file(dir, 'evidence');
   if (set.has('--delete-evidence') && exists(evidence)) {
+    const counts = evidenceCounts(evidence);
     rmSync(evidence, { recursive: true, force: true });
-    say('deleted the screenshots');
+    say(`deleted the evidence (${counts})`);
   }
   writeText(file(dir, 'finished'), `${epoch()}\n`);
   say(`${id}: ${elapsed(dir)}`);

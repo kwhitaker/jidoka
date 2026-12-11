@@ -197,11 +197,15 @@ describe('hook, session and status', () => {
     assert.match(line, /batch 1 sent/);
   });
 
-  it('done archives the slice and can delete the screenshots', () => {
+  it('done archives the slice and can delete the evidence', () => {
     box.newSlice();
     write(join(box.sliceDir(), 'evidence', '1-light.png'), 'png');
+    write(join(box.sliceDir(), 'evidence', 'ab-1-2-list.api.json'), '{}');
+    write(join(box.sliceDir(), 'evidence', 'ab-1-3-save.api.json'), '{}');
+    write(join(box.sliceDir(), 'evidence', 'index.html'), '<html></html>');
     const result = box.jidoka(['done', 'ab-1', '--delete-evidence']);
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /deleted the evidence \(1 capture, 2 API calls\)/);
     const archives = readdirSync(join(box.home, 'archive'));
     assert.equal(archives.length, 1);
     const archive = join(box.home, 'archive', archives[0] ?? '');
