@@ -51,3 +51,32 @@ export function section(raw: JsonObject, key: string, where = key): JsonObject {
   }
   return value;
 }
+
+// A command: a non-empty list of strings.
+export function command(value: Json | undefined, where: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  const list = stringList(value, where, []);
+  if (list.length === 0) throw new ConfigError(`${where} must name a command`);
+  return list;
+}
+
+export function commands(value: Json | undefined, where: string): string[][] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ConfigError(`${where} must be a list of commands, each a list of strings`);
+  return value.map((entry, index) => command(entry, `${where}[${index}]`) ?? []);
+}
+
+export function stringMap(value: Json | undefined, where: string): Record<string, string> {
+  if (value === undefined) return {};
+  if (!isObject(value) || !Object.values(value).every((part) => typeof part === 'string')) {
+    throw new ConfigError(`${where} must be an object of strings`);
+  }
+  return value as Record<string, string>;
+}
+
+export function portList(value: Json | undefined, where: string): number[] {
+  if (!Array.isArray(value) || value.length === 0 || !value.every((port) => Number.isInteger(port) && Number(port) > 0 && Number(port) < 65536)) {
+    throw new ConfigError(`${where} must be a list of port numbers`);
+  }
+  return value.map(Number);
+}

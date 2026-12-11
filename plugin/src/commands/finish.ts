@@ -1,16 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 
-import { repoName } from '../config.ts';
+import { repoName, type LoadedConfig } from '../config.ts';
 import { epoch, exists, isDir, readLine, writeText } from '../files.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath } from '../git.ts';
 import { NAME } from '../name.ts';
 import { activeDir, archiveDir } from '../paths.ts';
-import { runningFromFile, spawnSpec, stopTree } from '../procs.ts';
+import { spawnSpec } from '../procs.ts';
+import { kindOf } from '../slice-kind.ts';
 import { file, sliceDirs, worktreeOf } from '../slice.ts';
 import { ourApi, stopApi } from '../stack.ts';
 import { elapsed } from '../timeline.ts';
+import { clearSlice, dropDatabaseOf, sliceConfig } from './cleanup.ts';
 import { fail, parseOptions, say } from './common.ts';
 
 const ARCHIVE_DAYS = 30;
@@ -26,25 +28,6 @@ function stamp(date = new Date()): string {
 
 function archiveName(id: string): string {
   return join(archiveDir(), `${id}-${stamp()}`);
-}
-
-// Stops the slice's server and deletes the gate's build copy.
-async function clearSlice(dir: string): Promise<void> {
-  const pidFile = file(dir, 'serve.pid');
-  if (exists(pidFile)) {
-    if (runningFromFile(pidFile)) {
-      await stopTree(Number(readLine(pidFile)));
-    }
-    say('stopped the slice server');
-  }
-  for (const name of ['serve.pid', 'serve.port', 'serve.api', 'serve.log']) {
-    rmSync(file(dir, name), { force: true });
-  }
-  const build = file(dir, 'build');
-  if (exists(build)) {
-    rmSync(build, { recursive: true, force: true });
-    say('deleted the build copy');
-  }
 }
 
 // Removes the worktree only when nothing in it could be lost. Never deletes the branch.
@@ -114,10 +97,11 @@ export async function done(args: string[]): Promise<void> {
   }
   const worktree = readLine(file(dir, 'worktree'));
   const repo = exists(worktree) ? repoName(worktree) : undefined;
+  const loaded = sliceConfig(dir);
   if (set.has('--worktree')) {
     removeWorktree(worktree);
   }
-  await clearSlice(dir);
+  await clearSlice(dir, loaded);
   const evidence = file(dir, 'evidence');
   if (set.has('--delete-evidence') && exists(evidence)) {
     rmSync(evidence, { recursive: true, force: true });
@@ -131,16 +115,18 @@ export async function done(args: string[]): Promise<void> {
     say(`worktree kept: ${worktree} (remove it with --worktree once the branch is pushed)`);
   }
   if (repo) {
-    await stopIdleApi(repo);
+    await stopIdleApi(repo, loaded);
   }
 }
 
-// The shared API stays while another active slice of the repo may use it.
-async function stopIdleApi(repo: string): Promise<void> {
+// The shared API stays while another active slice of the repo may use it. A slice with an API of
+// its own does not use it.
+async function stopIdleApi(repo: string, loaded: LoadedConfig | undefined): Promise<void> {
   if (!ourApi(repo)) return;
+  const sliceApis = loaded?.config.app.api?.slice !== undefined;
   const others = sliceDirs().filter((other) => {
     const worktree = worktreeOf(other);
-    return exists(worktree) && repoName(worktree) === repo;
+    return exists(worktree) && repoName(worktree) === repo && !(sliceApis && kindOf(other) !== 'ui');
   });
   if (others.length > 0) {
     say(`the API that ${NAME} started keeps running: ${others.length} other active ${others.length === 1 ? 'slice uses' : 'slices use'} it`);
@@ -157,11 +143,12 @@ export async function abandon(args: string[]): Promise<void> {
   }
   const worktree = readLine(file(dir, 'worktree'));
   const repo = exists(worktree) ? repoName(worktree) : undefined;
-  await clearSlice(dir);
+  const loaded = sliceConfig(dir);
+  await clearSlice(dir, loaded);
   archive(dir, `abandoned-${id}`);
   say(`abandoned ${id}: the gate no longer applies; the worktree and branch are untouched`);
   if (repo) {
-    await stopIdleApi(repo);
+    await stopIdleApi(repo, loaded);
   }
 }
 
@@ -197,15 +184,36 @@ function prunable(days: number): [path: string, reason: string][] {
   return found;
 }
 
+// Archives whose database a drop left behind. They stay until the drop works.
+function leftDatabases(yes: boolean): Set<string> {
+  const kept = new Set<string>();
+  for (const path of archives().filter((archived) => exists(file(archived, 'database-left')))) {
+    const name = readLine(file(path, 'database-left'));
+    if (!yes) {
+      say(`${basename(path)}  its database ${name} is still there`);
+      kept.add(path);
+      continue;
+    }
+    dropDatabaseOf(path, sliceConfig(path));
+    if (readLine(file(path, 'database'))) {
+      kept.add(path);
+    } else {
+      rmSync(file(path, 'database-left'), { force: true });
+    }
+  }
+  return kept;
+}
+
 export function prune(args: string[]): void {
   const { positional, values, set } = parseOptions(args, ['--older-than'], ['--yes']);
   const days = Number(values.get('--older-than') ?? ARCHIVE_DAYS);
   if (positional.length > 0 || !Number.isInteger(days) || days < 0) {
     fail(`usage: ${NAME} prune [--older-than <days>] [--yes]`);
   }
-  const found = prunable(days);
+  const kept = leftDatabases(set.has('--yes'));
+  const found = prunable(days).filter(([path]) => !kept.has(path));
   if (found.length === 0) {
-    say('nothing to prune');
+    say(kept.size > 0 && !set.has('--yes') ? `run '${NAME} prune --yes' to drop these` : 'nothing to prune');
     return;
   }
   for (const [path, reason] of found) {
@@ -227,35 +235,4 @@ export function writePruneHint(): void {
   if (old > 0) {
     say(`note: ${old} slice archives are older than ${ARCHIVE_DAYS} days; '${NAME} prune' lists what can go`);
   }
-}
-
-// A read-only copy of a reference commit beside the main checkout. Prints its path.
-export function reference(args: string[]): void {
-  const [commit, branch] = args;
-  if (!commit || args.length > 2) {
-    fail(`usage: ${NAME} ref <commit> [branch to fetch]`);
-  }
-  const main = mainCheckout(process.cwd());
-  if (!main) {
-    fail('run this inside a git checkout');
-  }
-  const has = (): boolean => gitOk(main, ['cat-file', '-e', `${commit}^{commit}`]);
-  if (!has()) {
-    if (!branch) {
-      fail(`${commit} is not here; give the branch that holds it`);
-    }
-    git(main, ['fetch', '-q', 'origin', branch]);
-    if (!has()) {
-      fail(`${commit} is not on origin/${branch}`);
-    }
-  }
-  const short = gitOut(main, ['rev-parse', '--short=10', commit]);
-  const path = join(dirname(main), `${basename(main)}-ref-${short}`);
-  if (!exists(path)) {
-    const added = git(main, ['worktree', 'add', '-q', '--detach', path, commit]);
-    if (added.status !== 0) {
-      fail(`could not make the reference worktree: ${added.stderr.trim()}`);
-    }
-  }
-  say(path);
 }

@@ -48,3 +48,8 @@ export function portIsFree(port: number): Promise<boolean> {
     });
   });
 }
+
+// True when something answers on the port or holds it.
+export async function portInUse(port: number): Promise<boolean> {
+  return (await answers(`http://localhost:${port}/`)) || !(await portIsFree(port));
+}

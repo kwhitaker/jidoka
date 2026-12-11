@@ -2,9 +2,11 @@ import { NAME } from './name.ts';
 import { CliError, type Command, say, warn } from './commands/common.ts';
 import { check } from './commands/check.ts';
 import { api } from './commands/api.ts';
-import { abandon, done, prune, reference } from './commands/finish.ts';
+import { abandon, done, prune } from './commands/finish.ts';
+import { reference } from './commands/reference.ts';
 import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
 import { allow, block, moveBase, newSlice, note, start, step } from './commands/lifecycle.ts';
+import { db } from './commands/db.ts';
 import { doctor } from './commands/doctor.ts';
 import { guardrails } from './commands/guardrails.ts';
 import { hook } from './commands/hook.ts';
@@ -30,11 +32,14 @@ One slice (run inside its worktree)
   check [--force]             run the gate
   block "<what you need>"     turn the gate off and record why
   base <branch>               move the slice's commits onto a new base and record it
-  allow <file>                (the person only) let the slice change a file the gate guards
+  allow <path|glob>           (the person only) let the slice change files the gate guards, such as
+                              'db/migrations/**'
   allow --config              (the person only) accept the config, gate and guardrail files as they are now
   serve [port] [api origin]   serve the slice: the gate's build on a port, or with app.server
-                              "dev-server", a dev server on the first free port of app.dev.ports
-  serve --stop | --restart    stop the slice's server, or start it again on the same port
+                              "dev-server", a dev server on the first free port of app.dev.ports.
+                              An api or full-stack slice also gets an API of its own (app.api.slice)
+                              with its own database; an api slice gets only that
+  serve --stop | --restart    stop the slice's server and API, or start them again on the same ports
   login [role] [--url <origin>] [--clear]
                               run app.login and give its values to the browser for the app's origin
                               (default: the server this slice runs, else app.url)
@@ -51,13 +56,17 @@ All slices
                               from the main checkout, then run the setup commands
   api <start|status|stop>     the repo's shared API: start it from the main checkout if nothing
                               answers; stop only one that ${NAME} started
+  db refresh                  (the person only) run app.api.database.refresh in the main checkout,
+                              such as a new template for slice databases
   status                      every active slice, its gate result and where it is served
   line [--color] [--session <id>] [path]
                               one line on what a slice does now
-  done <id> [--worktree] [--delete-evidence]   stop the server, archive the slice, and stop the
-                              API that ${NAME} started once no other slice of the repo is active
+  done <id> [--worktree] [--delete-evidence]   stop the server and the slice API, drop the slice
+                              database, archive the slice, and stop the shared API that ${NAME}
+                              started once no other slice of the repo uses it
   abandon <id>                turn the gate off and archive a slice that will not finish
-  prune [--older-than <days>] [--yes]          list or delete old archives
+  prune [--older-than <days>] [--yes]          list or delete old archives, and drop the slice
+                              databases a done could not drop
   doctor [--base <branch>] [--skip-machine]
                               check this machine and this repo's guardrails; refuses on any MISS.
                               new and start need its ready record
@@ -102,6 +111,7 @@ const COMMANDS: Record<string, Command> = {
   config,
   install,
   api,
+  db,
   setup,
 };
 

@@ -31,3 +31,12 @@ export function matchesGlob(path: string, pattern: string): boolean {
 export function matchesAny(path: string, patterns: readonly string[]): boolean {
   return patterns.some((pattern) => matchesGlob(path, pattern));
 }
+
+// An entry of the person's allow list: a glob when it holds a glob character, else one exact path.
+export function isAllowed(path: string, allowed: Iterable<string>): boolean {
+  const normal = path.replaceAll('\\', '/');
+  for (const entry of allowed) {
+    if (/[*?]/.test(entry) ? matchesGlob(normal, entry) : entry === normal) return true;
+  }
+  return false;
+}

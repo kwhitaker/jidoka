@@ -192,7 +192,7 @@ function onStop(dir: string, event: HookEvent, options: HookOptions): HookResult
 // Commands only the person runs. A gated session that runs one could accept its own change to the
 // files the gate guards. The check reads the command text, so it stops a plain call, not a
 // session that hides the name on purpose.
-const PERSON_ONLY = new RegExp(`(^|[\\s;&|(/\\\\])(${NAME}(\\.cmd)?|cli\\.ts)\\s+allow(\\s|$|[;&|)])`);
+const PERSON_ONLY = new RegExp(`(^|[\\s;&|(/\\\\])(${NAME}(\\.cmd)?|cli\\.ts)\\s+(allow|db\\s+refresh)(\\s|$|[;&|)])`);
 
 // Quoted text is an argument, such as a search pattern or a commit message, not a command.
 export function isPersonOnly(command: string): boolean {
@@ -207,7 +207,7 @@ function refusePersonOnly(dir: string, event: HookEvent): HookResult {
   return {
     block: true,
     reason: [
-      `'${NAME} allow' is the person's command. A gated session never runs it, in either form.`,
+      `'${NAME} allow' and '${NAME} db refresh' are the person's commands. A gated session never runs them, in any form.`,
       `If the slice needs a guarded file or a changed config, run '${NAME} block' with what you need, and stop.`,
       'The person runs it in their own terminal.',
     ].join('\n'),

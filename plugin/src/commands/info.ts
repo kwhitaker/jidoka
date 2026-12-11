@@ -10,6 +10,8 @@ import { NAME } from '../name.ts';
 import { browserOutputDir, PLUGIN_ROOT, TEMPLATES } from '../paths.ts';
 import { runningFromFile } from '../procs.ts';
 import { opensEvidenceNow } from '../settings.ts';
+import { sliceApiUrl } from '../slice-api.ts';
+import { kindOf } from '../slice-kind.ts';
 import {
   file,
   findSlice,
@@ -80,6 +82,13 @@ export function status(): void {
     let extra = '';
     if (runningFromFile(file(dir, 'serve.pid'))) {
       extra += `  served on http://localhost:${readLine(file(dir, 'serve.port'))}`;
+    }
+    const api = sliceApiUrl(dir);
+    if (api) {
+      extra += `  slice API on ${api}`;
+    }
+    if (kindOf(dir) !== 'ui') {
+      extra += `  kind: ${kindOf(dir)}`;
     }
     if (hasPendingClaim(dir)) {
       extra += '  session registration pending';

@@ -5,12 +5,12 @@ import { configHash, freezeProblem, readFreeze, writeFreeze } from '../config-ha
 import { DEFAULT_GATE, type LoadedConfig } from '../config.ts';
 import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
-import { matchesAny } from '../glob.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
 import { keyProblem, subjectPrefix } from '../issue-key.ts';
 import { NAME } from '../name.ts';
 import { notify } from '../notify.ts';
 import { activeDir, TEMPLATES } from '../paths.ts';
+import { apiScopePaths, chooseKind, writeKind, type KindChoice } from '../slice-kind.ts';
 import {
   FIRST_SLICE_STEP,
   LAST_STEP,
@@ -166,7 +166,7 @@ export function start(args: string[]): void {
   checkFreeze(dir, worktree, loaded);
   checkStack(worktree, loaded, sliceMd);
   requireFileRows(worktree, loaded);
-  noteApiPaths(loaded, sliceMd);
+  recordKind(dir, loaded, sliceMd);
   setState(dir, 'running');
   say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
 }
@@ -187,16 +187,29 @@ function checkFreeze(dir: string, worktree: string, loaded: LoadedConfig): void 
   }
 }
 
-// The shared API runs the main checkout's code, so the in-app check cannot show a change to it.
-function noteApiPaths(loaded: LoadedConfig, sliceMd: string): void {
-  const apiPaths = loaded.config.app.api?.paths ?? [];
-  const hits = inScopePaths(sliceMd).filter((path) => matchesAny(path.replace(/\/\*\*$/, '/x'), apiPaths));
-  if (hits.length > 0) {
-    say(
-      `note: these In scope paths are API code or schema: ${hits.join(', ')}. The shared API runs the main checkout's code, ` +
-        'so the in-app check does not show this change. Say so in the report, and check it with tests',
-    );
+// The kind decides which API the slice runs against. Without a slice API in the config, a slice that
+// changes API code runs against the shared API, which runs the main checkout's code.
+function recordKind(dir: string, loaded: LoadedConfig, sliceMd: string): void {
+  let choice: KindChoice;
+  try {
+    choice = chooseKind(sliceMd, loaded.config);
+  } catch (error) {
+    fail((error as Error).message);
   }
+  writeKind(dir, choice.kind);
+  const how = choice.overridden ? `set in slice.md; the paths say ${choice.derived}` : 'from the In scope paths';
+  say(`slice kind: ${choice.kind} (${how})`);
+  if (choice.kind === 'ui') return;
+  const api = loaded.config.app.api;
+  if (api?.slice) {
+    say(`${NAME} serve starts an API of this slice's own from its worktree${api.database ? ', with its own database' : ''}`);
+    return;
+  }
+  const hits = apiScopePaths(inScopePaths(sliceMd), api?.paths ?? []);
+  say(
+    `note: these In scope paths are API code or schema: ${hits.join(', ')}. The shared API runs the main checkout's code, ` +
+      'so the in-app check does not show this change. Say so in the report, and check it with tests',
+  );
 }
 
 // A slice into an area with no recorded stack decision stops before the gate turns on.
@@ -234,14 +247,14 @@ export function allow(args: string[]): void {
   }
   const dir = neededSlice();
   if (args.length !== 1 || !args[0] || args[0].startsWith('--')) {
-    fail(`usage: ${NAME} allow <path from the worktree root> | ${NAME} allow --config`);
+    fail(`usage: ${NAME} allow <path or glob from the worktree root> | ${NAME} allow --config`);
   }
   const path = args[0].replaceAll('\\', '/');
   const allowed = file(dir, 'allowed-config');
   if (!readLines(allowed).includes(path)) {
     appendLine(allowed, path);
   }
-  say(`the gate now accepts changes to ${path} in this slice`);
+  say(`the gate now accepts changes to ${/[*?]/.test(path) ? 'the paths that match ' : ''}${path} in this slice`);
 }
 
 // Moves the slice's own commits onto a new base, for example after the issue it waited on landed.

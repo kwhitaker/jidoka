@@ -3,6 +3,7 @@ import { readLine } from '../files.ts';
 import { NO_LOGIN, browserStateFile, runLogin, setOriginLogin } from '../login.ts';
 import { NAME } from '../name.ts';
 import { runningFromFile } from '../procs.ts';
+import { sliceApiUrl } from '../slice-api.ts';
 import { file, findSlice } from '../slice.ts';
 import { fail, parseOptions, say } from './common.ts';
 
@@ -48,7 +49,9 @@ export async function login(args: string[]): Promise<number> {
   }
   const role = positional[0];
   try {
-    const result = await runLogin(command, role, cwd, origin);
+    const dir = findSlice(cwd);
+    const api = (dir ? sliceApiUrl(dir) : undefined) ?? config.app.api?.url;
+    const result = await runLogin(command, role, cwd, origin, api);
     setOriginLogin(state, origin, result);
     const keys = Object.keys(result.localStorage).length;
     const cookies = result.cookies.length;

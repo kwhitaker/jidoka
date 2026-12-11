@@ -3,7 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-import { resolveCommand } from '../app-config.ts';
+import { isolatesSlices } from '../api-config.ts';
+import { resolveCommand, type ApiConfig } from '../app-config.ts';
 import { ALWAYS_GUARDED, type Config } from '../config.ts';
 import { isFile } from '../files.ts';
 import { git, gitLines, gitOk, gitOut } from '../git.ts';
@@ -298,6 +299,30 @@ function stackRows(context: Readiness): void {
   }
   if (config.app.server === 'dev-server' && config.app.dev) {
     emit(ok(`dev server: one per slice, on ports ${config.app.dev.ports.join(', ')}`));
+  }
+  if (api) sliceApiRows(api, emit);
+}
+
+// A slice API shares the machine's queues and caches with the main API unless its env keeps them
+// apart, so a missing {slice} is a note, not a MISS: some APIs have no queue or cache.
+function sliceApiRows(api: ApiConfig, emit: Emit): void {
+  if (!api.slice) return;
+  const paths = api.paths.join(', ');
+  emit(ok(`slice API: for slices that change ${paths}, on ports ${api.slice.ports.join(', ')}`));
+  if (api.database) {
+    const refresh = api.database.refresh ? ` The person runs '${NAME} db refresh' when the template must change.` : '';
+    emit(ok(`slice database: ${api.database.create.join(' ')}`, [`Dropped at done and abandon.${refresh}`]));
+  } else {
+    emit(note('slice database: none', 'app.api.database is not set, so each slice API uses the database its env names, which may be the shared one'));
+  }
+  if (!isolatesSlices(api)) {
+    emit(
+      note(
+        'slice isolation: no env value of the slice API holds {slice}',
+        'If the API uses a queue or a cache, give each slice its own: a Redis key prefix or database number, or a',
+        'RabbitMQ vhost, with {slice} in app.api.slice.env. Otherwise a slice API may take the main API\'s jobs.',
+      ),
+    );
   }
 }
 

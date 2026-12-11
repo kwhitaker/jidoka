@@ -1,0 +1,289 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+import { databaseName } from '../plugin/src/database.ts';
+import { isAllowed } from '../plugin/src/glob.ts';
+import { isPersonOnly } from '../plugin/src/hook.ts';
+import { derivedKind } from '../plugin/src/slice-kind.ts';
+import { git, read, write } from './helpers.ts';
+import { Sandbox } from './sandbox.ts';
+
+type Json = Record<string, unknown>;
+
+// Listens on PORT (or its first argument), allows the origins in CORS_ORIGIN, and writes the env it
+// saw at start to INFO.
+const FAKE_SERVER = `import http from 'node:http';
+import { writeFileSync } from 'node:fs';
+const port = Number(process.argv[2] ?? process.env.PORT);
+const keys = ['PORT', 'CORS_ORIGIN', 'VITE_API_URL', 'DATABASE_URL', 'STAGE', 'FROM_MAP'];
+writeFileSync(process.env.INFO, JSON.stringify({ cwd: process.cwd(), env: Object.fromEntries(keys.map((key) => [key, process.env[key] ?? ''])) }));
+const allowed = (process.env.CORS_ORIGIN ?? '').split(',');
+http.createServer((req, res) => {
+  const origin = req.headers.origin;
+  if (origin && allowed.includes(origin)) res.setHeader('access-control-allow-origin', origin);
+  res.writeHead(req.method === 'OPTIONS' ? 204 : 200);
+  res.end('ok');
+}).listen(port);
+`;
+
+// Appends "<label> <cwd> <DATABASE_URL>" to a log, and fails when a file named in FAIL_IF exists.
+const STEP = `import { appendFileSync, existsSync } from 'node:fs';
+if (process.env.FAIL_IF && existsSync(process.env.FAIL_IF)) process.exit(5);
+appendFileSync(process.argv[2], process.argv[3] + ' ' + process.cwd() + ' ' + (process.env.DATABASE_URL ?? '') + '\\n');
+`;
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const server = createServer();
+    server.listen(0, () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => done(port));
+    });
+  });
+}
+
+describe('slice kinds, allow globs and person-only commands', () => {
+  it('derives the kind from the In scope paths', () => {
+    assert.equal(derivedKind(['server/a.ts', 'server/**'], ['server/**']), 'api');
+    assert.equal(derivedKind(['server/a.ts', 'client/b.ts'], ['server/**']), 'full-stack');
+    assert.equal(derivedKind(['client/b.ts'], ['server/**']), 'ui');
+    assert.equal(derivedKind(['server/a.ts'], []), 'ui');
+  });
+
+  it('names a database from the repo and the slice id, without repeating the repo', () => {
+    assert.equal(databaseName('shop', 'AB-12'), 'shop_ab_12');
+    assert.equal(databaseName('shop', 'shop-12'), 'shop_12');
+    assert.equal(databaseName('9lives', 'x'), 'db_9lives_x');
+    assert.equal(databaseName('shop', 'x'.repeat(80)).length, 63);
+  });
+
+  it('matches allowed globs, and keeps a plain entry to one exact path', () => {
+    assert.equal(isAllowed('db/migrations/20261211_x/migration.sql', ['db/migrations/**']), true);
+    assert.equal(isAllowed('apps/a/package.json', ['package.json']), false);
+    assert.equal(isAllowed('package.json', ['package.json']), true);
+  });
+
+  it('treats db refresh as the person\'s command', () => {
+    assert.equal(isPersonOnly('jidoka db refresh'), true);
+    assert.equal(isPersonOnly('cd /w && jidoka db  refresh'), true);
+    assert.equal(isPersonOnly('jidoka db status'), false);
+    assert.equal(isPersonOnly('grep "jidoka db refresh" notes.md'), false);
+  });
+});
+
+describe('the slice API', () => {
+  let box: Sandbox;
+  let tools: string;
+  let steps: string;
+  let apiInfo: string;
+  let devInfo: string;
+  let apiPorts: number[];
+  let sharedPort: number;
+  let devPort: number;
+
+  beforeEach(async () => {
+    box = new Sandbox();
+    tools = join(box.root, 'tools');
+    steps = join(box.root, 'steps.log');
+    apiInfo = join(box.root, 'api-info.json');
+    devInfo = join(box.root, 'dev-info.json');
+    write(join(tools, 'server.mjs'), FAKE_SERVER);
+    write(join(tools, 'step.mjs'), STEP);
+    apiPorts = [await freePort(), await freePort()];
+    sharedPort = await freePort();
+    devPort = await freePort();
+    box.env = { ...box.env, JIDOKA_API_WAIT: '20', JIDOKA_DEV_WAIT: '20', FAIL_IF: join(box.root, 'FAIL') };
+  });
+
+  afterEach(async () => {
+    box.jidoka(['serve', '--stop']);
+    box.jidoka(['api', 'stop'], { cwd: box.main });
+    box.cleanup();
+  });
+
+  function stepCommand(label: string): string[] {
+    return [process.execPath, join(tools, 'step.mjs'), steps, label];
+  }
+
+  function seedStep(label: string): string {
+    return JSON.stringify(stepCommand(label));
+  }
+
+  function config(overrides: Json = {}, server = 'dev-server'): void {
+    const path = join(box.configDir, 'config.json');
+    const base = JSON.parse(read(path)) as Json;
+    const recipe = [process.execPath, '@recipes/migrate-seed.ts'];
+    const app = {
+      server,
+      dev: { command: [process.execPath, join(tools, 'server.mjs'), '{port}'], ports: [devPort], env: { VITE_API_URL: '{api}', INFO: devInfo } },
+      api: {
+        url: `http://localhost:${sharedPort}`,
+        start: [process.execPath, join(tools, 'server.mjs')],
+        env: { PORT: String(sharedPort), INFO: join(box.root, 'shared-info.json'), CORS_ORIGIN: 'http://localhost:1' },
+        paths: ['server/**'],
+        slice: {
+          ports: apiPorts,
+          prepare: [stepCommand('migrate')],
+          start: [process.execPath, join(tools, 'server.mjs')],
+          env: { PORT: '{port}', CORS_ORIGIN: '{web}', INFO: apiInfo, STAGE: 'jidoka-{slice}' },
+        },
+        database: {
+          create: [...recipe, 'create', '--set', 'DATABASE_URL=fake://{db}', '--step', seedStep('create')],
+          drop: [...recipe, 'drop', '--set', 'DATABASE_URL=fake://{db}', '--step', seedStep('drop')],
+          refresh: [...recipe, 'refresh'],
+          env: { FROM_MAP: '{db}' },
+        },
+        ...overrides,
+      },
+    };
+    write(path, JSON.stringify({ ...base, app }));
+    box.acceptConfig();
+  }
+
+  function stepLines(): string[] {
+    return existsSync(steps) ? read(steps).trim().split(/\r?\n/) : [];
+  }
+
+  function startSlice(scope: string[], extra = ''): ReturnType<Sandbox['jidoka']> {
+    box.newSlice();
+    write(box.sliceFile('slice.md'), `# Slice\n\n${extra}## In scope\n${scope.map((path) => `- \`${path}\``).join('\n')}\n`);
+    return box.jidoka(['start']);
+  }
+
+  function info(path: string): { cwd: string; env: Record<string, string> } {
+    return JSON.parse(read(path)) as { cwd: string; env: Record<string, string> };
+  }
+
+  function sameRepo(a: string, b: string): boolean {
+    return git(a, 'rev-parse', '--show-toplevel').trim() === git(b, 'rev-parse', '--show-toplevel').trim();
+  }
+
+  it('records the kind at start, and a Kind line in slice.md wins', () => {
+    config();
+    const started = startSlice(['server/routes.ts']);
+    assert.equal(started.status, 0, started.stderr);
+    assert.match(started.stdout, /slice kind: api \(from the In scope paths\)/);
+    assert.match(started.stdout, /an API of this slice's own/);
+    assert.equal(read(box.sliceFile('kind')).trim(), 'api');
+    write(box.sliceFile('slice.md'), '# Slice\n\n- Kind: full-stack\n\n## In scope\n- `server/routes.ts`\n');
+    assert.match(box.jidoka(['start']).stdout, /slice kind: full-stack \(set in slice\.md; the paths say api\)/);
+    write(box.sliceFile('slice.md'), '# Slice\n\n- Kind: backend\n\n## In scope\n- `server/routes.ts`\n');
+    const refused = box.jidoka(['start']);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /Use one of: ui, api, full-stack/);
+  });
+
+  it('serves an api slice with only its own API and database, and done drops the database', () => {
+    config();
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 0, served.stderr);
+    assert.match(served.stdout, /created the database main_ab_1/);
+    assert.match(served.stdout, new RegExp(`slice API on http://localhost:${apiPorts[0]}`));
+    assert.equal(existsSync(devInfo), false);
+    const api = info(apiInfo);
+    assert.ok(sameRepo(api.cwd, box.worktree));
+    assert.deepEqual(
+      { PORT: api.env.PORT, DATABASE_URL: api.env.DATABASE_URL, STAGE: api.env.STAGE, FROM_MAP: api.env.FROM_MAP, CORS_ORIGIN: api.env.CORS_ORIGIN },
+      { PORT: String(apiPorts[0]), DATABASE_URL: 'fake://main_ab_1', STAGE: 'jidoka-ab-1', FROM_MAP: 'main_ab_1', CORS_ORIGIN: '' },
+    );
+    const [create, migrate] = stepLines();
+    assert.match(create ?? '', /^create /);
+    assert.ok(sameRepo((create ?? '').split(' ')[1] ?? '', box.main));
+    assert.match(migrate ?? '', /^migrate .* fake:\/\/main_ab_1$/);
+    assert.ok(sameRepo((migrate ?? '').split(' ')[1] ?? '', box.worktree));
+    assert.match(box.jidoka(['serve']).stdout, /already serving \(slice API: http:\/\/localhost:/);
+    const done = box.jidoka(['done', 'ab-1']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stdout, /stopped the slice API/);
+    assert.match(done.stdout, /dropped the database main_ab_1/);
+    assert.match(stepLines().at(-1) ?? '', /^drop .* fake:\/\/main_ab_1$/);
+  });
+
+  it('keeps the database across a restart and a stop', () => {
+    config();
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    assert.equal(box.jidoka(['serve']).status, 0);
+    const restarted = box.jidoka(['serve', '--restart']);
+    assert.equal(restarted.status, 0, restarted.stderr);
+    assert.match(restarted.stdout, /keeps its database main_ab_1/);
+    assert.match(restarted.stdout, new RegExp(`slice API on http://localhost:${apiPorts[0]}`));
+    assert.match(box.jidoka(['serve', '--stop']).stdout, /stopped the slice API/);
+    assert.equal(stepLines().filter((line) => line.startsWith('create ')).length, 1);
+  });
+
+  it('points the dev server of a full-stack slice at the slice API, which accepts its origin', () => {
+    config();
+    assert.equal(startSlice(['server/routes.ts', 'client/page.ts']).status, 0);
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 0, served.stderr);
+    assert.match(served.stdout, new RegExp(`dev server on http://localhost:${devPort} \\(API: http://localhost:${apiPorts[0]}\\)`));
+    assert.equal(info(devInfo).env.VITE_API_URL, `http://localhost:${apiPorts[0]}`);
+    assert.equal(info(apiInfo).env.CORS_ORIGIN, `http://localhost:${devPort}`);
+  });
+
+  it('refuses when the database cannot be made, and starts no API', () => {
+    config();
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    write(join(box.root, 'FAIL'), '');
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 1);
+    assert.match(served.stderr, /creating the database main_ab_1 failed/);
+    assert.match(served.stderr, /db refresh/);
+    assert.equal(existsSync(apiInfo), false);
+    assert.equal(existsSync(box.sliceFile('database')), false);
+  });
+
+  it('marks a database that done cannot drop, and prune drops it later', () => {
+    config();
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    assert.equal(box.jidoka(['serve']).status, 0);
+    write(join(box.root, 'FAIL'), '');
+    const done = box.jidoka(['done', 'ab-1']);
+    assert.equal(done.status, 0, done.stderr);
+    assert.match(done.stderr, /database main_ab_1 is still there/);
+    const archive = join(box.home, 'archive');
+    const [archived] = readdirSync(archive);
+    assert.equal(read(join(archive, archived ?? '', 'database-left')).trim(), 'main_ab_1');
+    assert.equal(existsSync(join(archive, archived ?? '', 'api.env')), false);
+    assert.match(box.jidoka(['prune'], { cwd: box.main }).stdout, /its database main_ab_1 is still there/);
+    write(join(box.root, 'FAIL'), '');
+    box.env = { ...box.env, FAIL_IF: join(box.root, 'NO-SUCH-FILE') };
+    const pruned = box.jidoka(['prune', '--yes'], { cwd: box.main });
+    assert.equal(pruned.status, 0, pruned.stderr);
+    assert.match(pruned.stdout, /dropped the database main_ab_1/);
+    assert.equal(existsSync(join(archive, archived ?? '', 'database-left')), false);
+  });
+
+  it('runs db refresh in the main checkout', () => {
+    config({ database: undefined });
+    const path = join(box.configDir, 'config.json');
+    const raw = JSON.parse(read(path)) as { app: { api: Json } };
+    raw.app.api.database = { create: stepCommand('create'), drop: stepCommand('drop'), refresh: stepCommand('refresh') };
+    write(path, JSON.stringify(raw));
+    box.acceptConfig();
+    const run = box.jidoka(['db', 'refresh'], { cwd: box.worktree });
+    assert.equal(run.status, 0, run.stderr);
+    const [line] = stepLines();
+    assert.match(line ?? '', /^refresh /);
+    assert.ok(sameRepo((line ?? '').split(' ')[1] ?? '', box.main));
+  });
+
+  it('keeps a ui slice on the shared API, and done stops the shared API when only api slices remain', () => {
+    config();
+    const second = join(box.root, 'main-ab-2');
+    git(box.main, 'worktree', 'add', '-q', '-b', 'feature/ab-2', second, box.base);
+    assert.equal(startSlice(['client/page.ts']).status, 0);
+    assert.equal(read(box.sliceFile('kind')).trim(), 'ui');
+    const created = box.jidoka(['new', 'ab-2', '--gate', 'fake', '--base', box.base, '--session', 's2'], { cwd: second });
+    assert.equal(created.status, 0, created.stderr);
+    write(join(box.home, 'active', 'ab-2', 'kind'), 'api\n');
+    assert.equal(box.jidoka(['api', 'start']).status, 0);
+    const done = box.jidoka(['done', 'ab-1']);
+    assert.match(done.stdout, /stopped the API that jidoka started/);
+  });
+});

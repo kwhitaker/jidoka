@@ -1,106 +1,70 @@
-// `serve`: makes the slice's code reachable in the browser. With `gate-build` it serves the gate's
-// build on a port, with /api forwarded to the API. With `dev-server` it starts the repo's dev server
-// in the worktree on the first free port of `app.dev.ports`.
-import { rmSync } from 'node:fs';
+// `serve`: makes the slice's code reachable. With `gate-build` it serves the gate's build on a port,
+// with /api forwarded to the API. With `dev-server` it starts the repo's dev server in the worktree
+// on the first free port of `app.dev.ports`. A slice whose kind is `api` or `full-stack` also gets an
+// API of its own from its worktree, when the config has `app.api.slice`; an `api` slice gets only
+// that.
 import { isAbsolute, join } from 'node:path';
 
-import { fillPlaceholders, type DevConfig } from '../app-config.ts';
-import { loadConfig, type Config } from '../config.ts';
-import { isFile, readLine, readText, writeText } from '../files.ts';
+import { fillPlaceholders } from '../app-config.ts';
+import { loadConfig, type LoadedConfig } from '../config.ts';
+import { isFile, readLine, writeText } from '../files.ts';
 import { NAME, envValue } from '../name.ts';
-import { answers, corsAllows, portIsFree } from '../net.ts';
+import { answers, portInUse } from '../net.ts';
 import { SRC } from '../paths.ts';
-import { isRunning, runningFromFile, startDetached, stopTree } from '../procs.ts';
+import { runningFromFile } from '../procs.ts';
+import { SliceApiError, recordedApiPort, sliceApiRunning, sliceApiUrl, startSliceApi, stopSliceApi } from '../slice-api.ts';
+import { kindOf } from '../slice-kind.ts';
 import { file } from '../slice.ts';
-import { fail, neededSlice, parseOptions, say, warn } from './common.ts';
+import { fail, neededSlice, parseOptions, say } from './common.ts';
+import { checkCors, choosePort, startServer, stopServer } from './serve-servers.ts';
 
 const DEFAULT_DEV_WAIT_SECONDS = 180;
-const PORT_FREE_WAIT_MS = 10_000;
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((done) => setTimeout(done, ms));
-}
+type Serving = { dir: string; worktree: string; loaded: LoadedConfig; ownApi: boolean; apiPort?: number };
 
-async function portTaken(port: number): Promise<boolean> {
-  return (await answers(`http://localhost:${port}/`)) || !(await portIsFree(port));
-}
-
-// Starts the server, waits until the port answers, and records it for `status` and `done`.
-async function startServer(dir: string, command: string[], port: number, options: { cwd: string; env?: NodeJS.ProcessEnv; waitSeconds: number }): Promise<void> {
-  const log = file(dir, 'serve.log');
-  const pid = startDetached(log, command, { cwd: options.cwd, env: options.env });
-  writeText(file(dir, 'serve.pid'), `${pid}\n`);
-  writeText(file(dir, 'serve.port'), `${port}\n`);
-  const started = Date.now();
-  while (!(await answers(`http://localhost:${port}/`))) {
-    if (!isRunning(pid) || Date.now() - started > options.waitSeconds * 1000) {
-      warn(readText(log));
-      rmSync(file(dir, 'serve.pid'), { force: true });
-      rmSync(file(dir, 'serve.port'), { force: true });
-      fail(`the server did not start on port ${port}. Its log: ${log}`);
-    }
-    await sleep(200);
+// Starts the slice API when the slice has one. `web` is the origin the API must accept calls from.
+async function sliceApi(serving: Serving, web: string): Promise<string | undefined> {
+  if (!serving.ownApi) return undefined;
+  try {
+    return await startSliceApi(serving.dir, serving.worktree, serving.loaded, { web, port: serving.apiPort, say });
+  } catch (error) {
+    if (error instanceof SliceApiError) fail(error.message);
+    throw error;
   }
 }
 
-async function serveBuild(dir: string, worktree: string, config: Config, portArg: string | undefined, apiArg: string | undefined): Promise<void> {
+async function serveBuild(serving: Serving, portArg: string | undefined, apiArg: string | undefined): Promise<void> {
+  const { dir, worktree, loaded } = serving;
   if (!portArg || !/^\d+$/.test(portArg)) {
     fail(`usage: ${NAME} serve <port> [api origin]`);
   }
   const port = Number(portArg);
-  const buildSetting = config.app.build;
+  const buildSetting = loaded.config.app.build;
   const build = buildSetting ? (isAbsolute(buildSetting) ? buildSetting : join(worktree, buildSetting)) : file(dir, 'build');
   if (!isFile(join(build, 'index.html'))) {
     fail(`no build at ${build} yet; run '${NAME} check' first`);
   }
-  if (await portTaken(port)) {
+  if (await portInUse(port)) {
     fail(`something already answers on port ${port}. Choose another port`);
   }
-  const api = apiArg ?? config.app.api?.url;
+  const api = (await sliceApi(serving, `http://localhost:${port}`)) ?? apiArg ?? loaded.config.app.api?.url;
   if (api && !(await answers(`${api}/`))) {
     fail(`nothing answers at ${api}. Run '${NAME} api start' first`);
   }
   const command = [process.execPath, join(SRC, 'serve-build.ts'), build, String(port)];
   if (api) command.push(api);
-  if (config.app.login) command.push('--login', JSON.stringify(config.app.login));
+  if (loaded.config.app.login) command.push('--login', JSON.stringify(loaded.config.app.login));
   await startServer(dir, command, port, { cwd: worktree, waitSeconds: 10 });
   if (apiArg) writeText(file(dir, 'serve.api'), `${apiArg}\n`);
   say(`serving on http://localhost:${port}${api ? ` (API: ${api})` : ''}`);
 }
 
-async function choosePort(dev: DevConfig, portArg: string | undefined): Promise<number> {
-  if (portArg !== undefined) {
-    if (!/^\d+$/.test(portArg)) fail(`usage: ${NAME} serve [port]`);
-    const port = Number(portArg);
-    if (await portTaken(port)) fail(`something already uses port ${port}. Choose another port`);
-    return port;
-  }
-  for (const port of dev.ports) {
-    if (!(await portTaken(port))) return port;
-  }
-  fail(`every port in app.dev.ports is in use (${dev.ports.join(', ')}). Ask the person to free one, or add ports to the config`);
-}
-
-// The browser calls the API from the dev server's origin, so the API must accept that origin.
-async function checkCors(apiUrl: string, port: number): Promise<void> {
-  const origin = `http://localhost:${port}`;
-  const allowed = await corsAllows(apiUrl, origin);
-  if (allowed === undefined) {
-    fail(`nothing answers at ${apiUrl}. Run '${NAME} api start' first`);
-  }
-  if (!allowed) {
-    fail(
-      `the API at ${apiUrl} does not accept calls from ${origin} (CORS), so the app would load without data. ` +
-        `An API that ${NAME} starts takes its allowed origins from app.api.env. An API the person started needs ${origin} in its own allowed origins`,
-    );
-  }
-}
-
-async function serveDev(dir: string, worktree: string, config: Config, portArg: string | undefined): Promise<void> {
-  const dev = config.app.dev;
+async function serveDev(serving: Serving, portArg: string | undefined): Promise<void> {
+  const { dir, worktree, loaded } = serving;
+  const dev = loaded.config.app.dev;
   if (!dev) fail('app.server is "dev-server", but the config has no app.dev');
   const port = await choosePort(dev, portArg);
-  const api = config.app.api?.url;
+  const api = (await sliceApi(serving, `http://localhost:${port}`)) ?? loaded.config.app.api?.url;
   if (api) await checkCors(api, port);
   const values = { port: String(port), api: api ?? '' };
   const command = dev.command.map((part) => fillPlaceholders(part, values));
@@ -112,28 +76,22 @@ async function serveDev(dir: string, worktree: string, config: Config, portArg: 
   say(`dev server on http://localhost:${port}${api ? ` (API: ${api})` : ''}`);
 }
 
-type Stopped = { running: boolean; port?: string; api?: string };
+async function stopAll(dir: string): Promise<void> {
+  const stopped = await stopServer(dir);
+  const apiStopped = await stopSliceApi(dir);
+  if (stopped.running) say(`stopped the server on port ${stopped.port ?? '?'}`);
+  if (apiStopped) say(`stopped the slice API on port ${recordedApiPort(dir) ?? '?'}`);
+  if (!stopped.running && !apiStopped) say('no server runs for this slice');
+}
 
-// Stops the slice's server and forgets it. Returns the port and API origin it was started with, also
-// when its process had already ended, and waits until that port is free.
-async function stopServer(dir: string): Promise<Stopped> {
-  const pidFile = file(dir, 'serve.pid');
-  const port = readLine(file(dir, 'serve.port')) || undefined;
-  const api = readLine(file(dir, 'serve.api')) || undefined;
-  const running = runningFromFile(pidFile);
-  if (running) {
-    await stopTree(Number(readLine(pidFile)));
-  }
-  for (const name of ['serve.pid', 'serve.port', 'serve.api']) {
-    rmSync(file(dir, name), { force: true });
-  }
-  if (port) {
-    const until = Date.now() + PORT_FREE_WAIT_MS;
-    while (Date.now() < until && (await portTaken(Number(port)))) {
-      await sleep(200);
-    }
-  }
-  return { running, port, api };
+function alreadyServing(serving: Serving, apiOnly: boolean): boolean {
+  const { dir } = serving;
+  const server = runningFromFile(file(dir, 'serve.pid'));
+  if (apiOnly ? !sliceApiRunning(dir) : !server) return false;
+  const where = server ? `http://localhost:${readLine(file(dir, 'serve.port'))}` : '';
+  const api = sliceApiUrl(dir);
+  say(`already serving${where ? ` on ${where}` : ''}${api ? ` (slice API: ${api})` : ''}. To serve new code, run '${NAME} serve --restart'`);
+  return true;
 }
 
 export async function serve(args: string[]): Promise<number> {
@@ -143,30 +101,42 @@ export async function serve(args: string[]): Promise<number> {
     fail(`usage: ${NAME} serve [port] [api origin] [--restart] | ${NAME} serve --stop`);
   }
   if (set.has('--stop')) {
-    const stopped = await stopServer(dir);
-    say(stopped.running ? `stopped the server on port ${stopped.port ?? '?'}` : 'no server runs for this slice');
+    await stopAll(dir);
     return 0;
   }
   const [portArg, apiArg] = positional;
   const worktree = readLine(file(dir, 'worktree'));
-  const { config } = loadConfig(worktree);
+  const loaded = loadConfig(worktree);
+  const kind = kindOf(dir);
+  const serving: Serving = { dir, worktree, loaded, ownApi: kind !== 'ui' && loaded.config.app.api?.slice !== undefined };
+  const apiOnly = kind === 'api' && serving.ownApi;
   let port: string | undefined = portArg;
   let api: string | undefined = apiArg;
   if (set.has('--restart')) {
     const previous = await stopServer(dir);
+    await stopSliceApi(dir);
     port ??= previous.port;
     api ??= previous.api;
-  } else if (runningFromFile(file(dir, 'serve.pid'))) {
-    say(`already serving on http://localhost:${readLine(file(dir, 'serve.port'))}. To serve new code, run '${NAME} serve --restart'`);
+    serving.apiPort = recordedApiPort(dir);
+  } else if (alreadyServing(serving, apiOnly)) {
     return 0;
   }
-  if (config.app.server === 'developer') {
-    fail(`app.server is "developer": the person runs the dev server. Open ${config.app.url ?? 'the app URL'}`);
+  if (apiOnly) {
+    await sliceApi(serving, '');
+    return 0;
   }
-  if (config.app.server === 'dev-server') {
-    await serveDev(dir, worktree, config, port);
+  if (loaded.config.app.server === 'developer') {
+    const own = await sliceApi(serving, loaded.config.app.url ?? '');
+    if (own) {
+      say(`app.server is "developer": the person's dev server must run from ${worktree} and call ${own} to show this slice`);
+      return 0;
+    }
+    fail(`app.server is "developer": the person runs the dev server. Open ${loaded.config.app.url ?? 'the app URL'}`);
+  }
+  if (loaded.config.app.server === 'dev-server') {
+    await serveDev(serving, port);
   } else {
-    await serveBuild(dir, worktree, config, port, api);
+    await serveBuild(serving, port, api);
   }
   return 0;
 }

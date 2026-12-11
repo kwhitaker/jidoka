@@ -168,12 +168,13 @@ export function parseLoginOutput(output: string): LoginOutput {
 // Runs the login command with the role as its last argument when one is given, and the app's origin
 // in JIDOKA_ORIGIN. Its stderr goes to a short message only: the command may print a token there on
 // a failure.
-export function runLogin(command: string[], role: string | undefined, cwd: string, origin: string): Promise<LoginOutput> {
+// The command gets the app's origin and, when known, the API it should log in against.
+export function runLogin(command: string[], role: string | undefined, cwd: string, origin: string, apiUrl?: string): Promise<LoginOutput> {
   return new Promise((resolvePromise, reject) => {
     const spec = spawnSpec(role ? [...command, role] : command);
     const child = spawn(spec.file, spec.args, {
       cwd,
-      env: { ...process.env, [envName('ORIGIN')]: origin },
+      env: { ...process.env, [envName('ORIGIN')]: origin, ...(apiUrl ? { [envName('API_URL')]: apiUrl } : {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       windowsVerbatimArguments: spec.windowsVerbatimArguments,

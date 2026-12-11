@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { NAME } from '../name.ts';
 import { isDir, isFile, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines } from '../git.ts';
-import { matchesAny } from '../glob.ts';
+import { isAllowed, matchesAny } from '../glob.ts';
 import { subjectPrefix } from '../issue-key.ts';
 import { againLines } from '../red.ts';
 import { spawnSpec } from '../procs.ts';
@@ -203,7 +203,7 @@ export function createLibrary(slice: GateSlice): GateLibrary {
       const allowed = new Set(readLines(join(slice.dir, 'allowed-config')));
       const deleted = gitLines(worktree, ['diff', '--name-only', '--diff-filter=D', mergeBase, 'HEAD']);
       const hits = [...new Set([...slice.changed, ...deleted])].filter(
-        (path) => !allowed.has(path) && matchesAny(path, globs),
+        (path) => !isAllowed(path, allowed) && matchesAny(path, globs),
       );
       if (hits.length === 0) {
         return pass();
