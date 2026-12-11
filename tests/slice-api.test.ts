@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -282,6 +283,32 @@ describe('the slice API', () => {
     const api = box.jidoka(['check', '--force']);
     assert.equal(api.status, 2, api.stdout + api.stderr);
     assert.match(api.stdout + api.stderr, /api checks/);
+  });
+
+  it('refuses a guarded database command outside db run, and db run points it at the slice database', () => {
+    config({ database: {
+      create: [process.execPath, '@recipes/migrate-seed.ts', 'create', '--set', 'DATABASE_URL=fake://{db}', '--step', seedStep('create')],
+      drop: [process.execPath, '@recipes/migrate-seed.ts', 'drop', '--step', seedStep('drop')],
+      guard: ['prisma\\s+(migrate|db)\\b'],
+    } });
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const hook = (command: string): string => {
+      const input = JSON.stringify({ session_id: Sandbox.SESSION, cwd: box.worktree, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+      const result = spawnSync(process.execPath, [join('plugin', 'adapters', 'claude-code', 'hook.ts'), 'command'], { input, env: box.env, encoding: 'utf8' });
+      return result.stdout;
+    };
+    assert.match(hook('cd apps/api && pnpm exec prisma migrate dev --name beat'), /"deny".*jidoka db run -- <command>/);
+    assert.equal(hook('jidoka db run -- pnpm exec prisma migrate dev --name beat'), '');
+    assert.equal(hook('grep -rn "prisma migrate" docs'), '');
+    assert.equal(hook('pnpm exec prisma generate'), '');
+
+    const printUrl = ['db', 'run', '--', process.execPath, '-e', 'console.log(process.env.DATABASE_URL)'];
+    assert.match(box.jidoka(printUrl).stderr, /no database yet\. Run 'jidoka serve' first/);
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 0, served.stdout + served.stderr);
+    const ran = box.jidoka(printUrl);
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stdout, new RegExp(`fake://${databaseName('main', 'ab-1')}`));
   });
 
   it('runs db refresh in the main checkout', () => {

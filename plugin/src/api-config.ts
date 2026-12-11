@@ -23,6 +23,9 @@ export type DatabaseConfig = {
   // Only the person runs it, for example to copy the dev database into an idle template.
   refresh?: string[];
   env: Record<string, string>;
+  // Patterns of commands that change a database, such as a migration tool. In a slice the hook
+  // refuses them unless they run through `db run`, which points them at the slice's own database.
+  guard: RegExp[];
 };
 
 // The adapter that makes API calls for the evidence, a name of a built-in or a module path. `vars`
@@ -80,7 +83,14 @@ function parseDatabase(value: Json | undefined): DatabaseConfig | undefined {
   const create = command(value.create, 'app.api.database.create');
   const drop = command(value.drop, 'app.api.database.drop');
   if (!create || !drop) throw new ConfigError('app.api.database needs both "create" and "drop"');
-  return { create, drop, refresh: command(value.refresh, 'app.api.database.refresh'), env: stringMap(value.env, 'app.api.database.env') };
+  const guard = stringList(value.guard, 'app.api.database.guard', []).map((pattern, index) => {
+    try {
+      return new RegExp(pattern);
+    } catch {
+      throw new ConfigError(`app.api.database.guard[${index}] is not a valid regular expression`);
+    }
+  });
+  return { create, drop, refresh: command(value.refresh, 'app.api.database.refresh'), env: stringMap(value.env, 'app.api.database.env'), guard };
 }
 
 function parseClient(value: Json | undefined): ClientConfig | undefined {

@@ -7,6 +7,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { loadConfig } from './config.ts';
 import { appendLine, epoch, exists, isoNow, lastLine, readLine, writeText } from './files.ts';
 import { repeatWarning } from './history.ts';
 import { NAME, envValue } from './name.ts';
@@ -214,6 +215,33 @@ function refusePersonOnly(dir: string, event: HookEvent): HookResult {
   };
 }
 
+const DB_RUN = new RegExp(`(${NAME}(\\.cmd)?|cli\\.ts)\\s+db\\s+run\\b`);
+
+// A command in app.api.database.guard, such as a migration tool, would use the main checkout's
+// database from the worktree's env file. Through `db run` it uses the slice's own.
+function refuseUnguardedDatabase(dir: string, event: HookEvent): HookResult {
+  const command = event.command ?? '';
+  const unquoted = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""');
+  if (DB_RUN.test(unquoted)) return ALLOW;
+  let guard: RegExp[] = [];
+  try {
+    guard = loadConfig(readLine(file(dir, 'worktree'))).config.app.api?.database?.guard ?? [];
+  } catch {
+    return ALLOW;
+  }
+  const matched = guard.find((pattern) => pattern.test(unquoted));
+  if (!matched) return ALLOW;
+  appendLine(file(dir, 'refused.log'), `${isoNow()}  ${command}`);
+  return {
+    block: true,
+    reason: [
+      `This command changes a database (it matches ${matched.source} in app.api.database.guard).`,
+      `Run it as '${NAME} db run -- <command>', so it uses the slice's own database, not the main checkout's.`,
+      `The slice database exists after the first '${NAME} serve'.`,
+    ].join('\n'),
+  };
+}
+
 function sliceFor(event: HookEvent): string | undefined {
   if (!event.session) {
     return undefined;
@@ -250,8 +278,10 @@ export function handleHook(event: HookEvent, options: HookOptions = {}): HookRes
       return ALLOW;
     case 'stop':
       return onStop(dir, event, options);
-    case 'command':
-      return refusePersonOnly(dir, event);
+    case 'command': {
+      const refused = refusePersonOnly(dir, event);
+      return refused.block ? refused : refuseUnguardedDatabase(dir, event);
+    }
     default:
       return ALLOW;
   }

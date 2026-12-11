@@ -8,7 +8,7 @@ import { fillPlaceholders, resolveCommand } from './app-config.ts';
 import type { ApiConfig, SliceApiConfig } from './api-config.ts';
 import { repoName, type LoadedConfig } from './config.ts';
 import { DatabaseError, createDatabase, databaseName, dropDatabase, readEnvFile, type DatabaseContext } from './database.ts';
-import { readLine, readText, writeText } from './files.ts';
+import { exists, readLine, readText, writeText } from './files.ts';
 import { mainCheckout } from './git.ts';
 import { NAME, envValue } from './name.ts';
 import { answers, portInUse } from './net.ts';
@@ -76,6 +76,14 @@ function sliceEnv(dir: string, api: ApiConfig, slice: SliceApiConfig, values: Re
   Object.assign(env, readEnvFile(file(dir, 'api.env')));
   for (const [key, value] of Object.entries(slice.env)) env[key] = fillPlaceholders(value, values);
   return env;
+}
+
+// The environment for a command the slice runs against its own database, after `serve` made it.
+export function databaseCommandEnv(dir: string, worktree: string, loaded: LoadedConfig): NodeJS.ProcessEnv {
+  const { api, slice } = needSlice(loaded.config.app.api);
+  if (!api.database) throw new SliceApiError('app.api.database is not set, so the slice has no database of its own');
+  if (!exists(file(dir, 'api.env'))) throw new SliceApiError(`the slice has no database yet. Run '${NAME} serve' first`);
+  return sliceEnv(dir, api, slice, sliceValues(dir, worktree, recordedApiPort(dir), ''));
 }
 
 function prepare(slice: SliceApiConfig, worktree: string, configDir: string, env: NodeJS.ProcessEnv, values: Record<string, string>, say: (line: string) => void): void {

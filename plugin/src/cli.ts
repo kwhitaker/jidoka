@@ -63,6 +63,7 @@ All slices
                               from the main checkout, then run the setup commands
   api <start|status|stop>     the repo's shared API: start it from the main checkout if nothing
                               answers; stop only one that ${NAME} started
+  db run -- <command>         run a command, such as a migration tool, on the slice's own database
   db refresh                  (the person only) run app.api.database.refresh in the main checkout,
                               such as a new template for slice databases
   status                      every active slice, its gate result and where it is served
