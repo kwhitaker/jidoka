@@ -45,7 +45,7 @@ One slice (run inside its worktree)
                               run app.login and give its values to the browser for the app's origin
                               (default: the server this slice runs, else app.url)
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
-  api call <request> --as <n>-<what> [--role <role>]
+  api call <request> --as <n>-<what> [--var <name>=<value>]... [--role <role>]
                               run a request of the API client (app.api.client) against the slice API;
                               writes evidence/<slice>-<n>-<what>.api.json, secrets removed
   http <method> <path> --as <n>-<what> [--role <role>] [--body <file> | --form "name=value|@file"...] [--header "Name: value"]...

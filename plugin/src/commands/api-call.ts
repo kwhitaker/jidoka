@@ -66,18 +66,39 @@ function report(prepared: CallSetup, name: string, calls: ApiCall[]): number {
   return failed || calls.length === 0 ? 1 : 0;
 }
 
+// Each `--var name=value` sets one request var for this call, over the config's and the environment's.
+function varList(args: string[]): { rest: string[]; vars: Record<string, string> } {
+  const rest: string[] = [];
+  const vars: Record<string, string> = {};
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] !== '--var') {
+      rest.push(args[i] ?? '');
+      continue;
+    }
+    const value = args[i + 1] ?? '';
+    const at = value.indexOf('=');
+    const key = value.slice(0, at);
+    if (at <= 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) fail(`--var needs "name=value", got "${value}"`);
+    vars[key] = value.slice(at + 1);
+    i += 1;
+  }
+  return { rest, vars };
+}
+
 export async function apiCall(args: string[]): Promise<number> {
-  const { positional, values } = parseOptions(args, ['--as', '--role']);
+  const given = varList(args);
+  const { positional, values } = parseOptions(given.rest, ['--as', '--role']);
   const name = values.get('--as');
-  if (positional.length !== 1 || !name) fail(`usage: ${NAME} api call <request> --as <criterion>-<what> [--role <role>]`);
+  if (positional.length !== 1 || !name) fail(`usage: ${NAME} api call <request> --as <criterion>-<what> [--var <name>=<value>]... [--role <role>]`);
   const problem = checkEvidenceName(name);
   if (problem) fail(problem);
   const dir = neededSlice();
   const client = loadConfig(readLine(file(dir, 'worktree'))).config.app.api?.client;
   if (!client) fail(`the config has no app.api.client. Use '${NAME} http' instead`);
-  const prepared = await setup(Object.values(client.vars), values.get('--role'));
+  const templates = { ...client.vars, ...given.vars };
+  const prepared = await setup(Object.values(templates), values.get('--role'));
   const vars: Record<string, string> = {};
-  for (const [key, template] of Object.entries(client.vars)) {
+  for (const [key, template] of Object.entries(templates)) {
     vars[key] = fillPlaceholders(template, prepared.values);
     if (isSecretName(key)) prepared.secrets.push(vars[key]);
   }

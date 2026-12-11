@@ -244,6 +244,18 @@ describe('API evidence through the CLI', () => {
     assert.equal(readdirSync(join(box.sliceDir(), 'evidence')).some((name) => name.includes('env')), false);
   });
 
+  it('api call sets a request var for one call with --var, over the environment', () => {
+    const run = box.jidoka(['api', 'call', 'api-requests/items/get-item.bru', '--as', '4-get-other', '--var', 'itemId=42', '--var', 'extra={api}']);
+    assert.equal(run.status, 0, run.stderr);
+    const call = JSON.parse(evidence('ab-1-4-get-other.api.json')) as { url: string };
+    assert.equal(call.url, `http://localhost:${port}/items/42`);
+    const logged = read(bruLog).trim().split('\n').map((line) => JSON.parse(line) as { names: string[] }).at(-1);
+    assert.ok(logged?.names.includes('extra'));
+    const bad = box.jidoka(['api', 'call', 'api-requests/items/get-item.bru', '--as', '5-bad', '--var', 'no-equals']);
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /--var needs "name=value"/);
+  });
+
   it('shows the calls on the evidence page beside the report', () => {
     assert.equal(box.jidoka(['http', 'GET', '/items', '--as', '1-list-items']).status, 0);
     write(join(box.sliceDir(), 'report.md'), '# Report\n\nSee evidence/ab-1-1-list-items.api.json\n');
