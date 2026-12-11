@@ -285,6 +285,26 @@ describe('the slice API', () => {
     assert.match(api.stdout + api.stderr, /api checks/);
   });
 
+  it('runs a gate step with database set on the slice database, and fails it before serve made one', () => {
+    config();
+    const path = join(box.configDir, 'config.json');
+    const raw = JSON.parse(read(path)) as Json;
+    const check = [process.execPath, '-e', "process.exit(String(process.env.DATABASE_URL).startsWith('fake://') ? 0 : 1)"];
+    write(path, JSON.stringify({ ...raw, gate: { fake: [{ name: 'schema matches migrations', run: check, kinds: ['api'], database: true }, { check: 'cleanTree' }] } }));
+    box.acceptConfig();
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const before = box.jidoka(['check']);
+    assert.equal(before.status, 2, before.stdout + before.stderr);
+    assert.match(before.stdout + before.stderr, /no database yet\. Run 'jidoka serve' first/);
+    assert.equal(box.jidoka(['serve']).status, 0);
+    const after = box.jidoka(['check', '--force']);
+    assert.equal(after.status, 0, after.stdout + after.stderr);
+  });
+
+  it('refuses database on a step that runs no command', () => {
+    assert.throws(() => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree', database: true }] })), /database needs a "run" command/);
+  });
+
   it('refuses a guarded database command outside db run, and db run points it at the slice database', () => {
     config({ database: {
       create: [process.execPath, '@recipes/migrate-seed.ts', 'create', '--set', 'DATABASE_URL=fake://{db}', '--step', seedStep('create')],

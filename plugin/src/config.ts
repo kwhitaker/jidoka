@@ -16,6 +16,8 @@ export type DataStep = {
   cwd?: string;
   // The slice kinds the step runs for; every kind when absent.
   kinds?: SliceKind[];
+  // Run the command with the env of the slice's own database, as `db run` does.
+  database?: boolean;
 };
 
 export type GateSpec = string | DataStep[];
@@ -111,6 +113,11 @@ function parseStep(value: Json, where: string): DataStep {
       throw new ConfigError(`${where}.kinds must list slice kinds: ${SLICE_KINDS.join(', ')}`);
     }
     step.kinds = kinds.filter(isSliceKind);
+  }
+  if (value.database !== undefined) {
+    if (typeof value.database !== 'boolean') throw new ConfigError(`${where}.database must be true or false`);
+    if (value.database && !step.run) throw new ConfigError(`${where}.database needs a "run" command`);
+    step.database = value.database;
   }
   return step;
 }

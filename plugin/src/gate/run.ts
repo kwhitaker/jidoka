@@ -11,6 +11,7 @@ import { DEFAULT_GATE, loadConfig, type DataStep, type GateSpec } from '../confi
 import { isoNow, readLine } from '../files.ts';
 import { git, gitLines } from '../git.ts';
 import { spawnSpec } from '../procs.ts';
+import { databaseCommandEnv } from '../slice-api.ts';
 import { kindOf } from '../slice-kind.ts';
 import { sliceId } from '../slice.ts';
 import type { Check, CheckResult, GateApi, GateFunction, GateLibrary, GateSlice, RunOptions } from './api.ts';
@@ -72,7 +73,11 @@ function dataSteps(steps: DataStep[], api: GateApi): void {
       api.step(step.name ?? checkTitle(step.check), libraryCheck(api.lib, step.check));
     } else if (step.run) {
       const [command = '', ...args] = step.run;
-      api.step(step.name ?? command, () => api.run(command, args, { cwd: step.cwd }));
+      const { slice } = api;
+      // The env is read when the step runs, so a slice without a database fails this step only.
+      const env = (): NodeJS.ProcessEnv | undefined =>
+        step.database ? databaseCommandEnv(slice.dir, slice.worktree, { config: slice.config, dir: slice.configDir, file: '' }) : undefined;
+      api.step(step.name ?? command, () => api.run(command, args, { cwd: step.cwd, env: env() }));
     }
   }
 }
