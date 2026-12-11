@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import { bodyValue, callSummary, checkEvidenceName, loadClient, redactCall, writeCallEvidence, type ApiCall, type Headers } from '../api-call.ts';
 import { fillPlaceholders } from '../app-config.ts';
+import { FormError, formBody } from '../form-body.ts';
 import { loadConfig, type LoadedConfig } from '../config.ts';
 import { readLine, readText } from '../files.ts';
 import { runLogin } from '../login.ts';
@@ -92,11 +93,15 @@ export async function apiCall(args: string[]): Promise<number> {
   }
 }
 
-function headerList(args: string[]): { rest: string[]; headers: Record<string, string> } {
+function headerList(args: string[]): { rest: string[]; headers: Record<string, string>; forms: string[] } {
   const rest: string[] = [];
   const headers: Record<string, string> = {};
+  const forms: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === '--header') {
+    if (args[i] === '--form') {
+      forms.push(args[i + 1] ?? '');
+      i += 1;
+    } else if (args[i] === '--header') {
       const value = args[i + 1] ?? '';
       const at = value.indexOf(':');
       if (at <= 0) fail(`--header needs "Name: value", got "${value}"`);
@@ -106,11 +111,12 @@ function headerList(args: string[]): { rest: string[]; headers: Record<string, s
       rest.push(args[i] ?? '');
     }
   }
-  return { rest, headers };
+  return { rest, headers, forms };
 }
 
-async function send(method: string, url: string, headers: Record<string, string>, body: string | undefined): Promise<ApiCall> {
-  const call: ApiCall = { name: `${method} ${new URL(url).pathname}`, method, url, request: { headers, body: bodyValue(body) }, checks: [] };
+// `recorded` is what the evidence shows of the body: the text, or the parts of a form.
+async function send(method: string, url: string, headers: Record<string, string>, body: string | FormData | undefined, recorded: unknown): Promise<ApiCall> {
+  const call: ApiCall = { name: `${method} ${new URL(url).pathname}`, method, url, request: { headers, body: recorded }, checks: [] };
   const started = Date.now();
   try {
     const response = await fetch(url, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
@@ -127,13 +133,34 @@ async function send(method: string, url: string, headers: Record<string, string>
   return call;
 }
 
+// The body to send and what the evidence shows of it. A form sets its own content type.
+function requestBody(bodyFile: string | undefined, forms: string[], headers: Record<string, string>): [string | FormData | undefined, unknown] {
+  if (forms.length > 0) {
+    if (bodyFile !== undefined) fail('give --body or --form, not both');
+    try {
+      const form = formBody(forms, process.cwd());
+      return [form.data, form.record];
+    } catch (error) {
+      if (error instanceof FormError) fail(error.message);
+      throw error;
+    }
+  }
+  if (bodyFile === undefined) return [undefined, undefined];
+  const body = readText(bodyFile);
+  if (body === '') fail(`${bodyFile} is empty or missing`);
+  if (!Object.keys(headers).some((key) => key.toLowerCase() === 'content-type') && bodyValue(body) !== body) {
+    headers['content-type'] = 'application/json';
+  }
+  return [body, bodyValue(body)];
+}
+
 export async function http(args: string[]): Promise<number> {
-  const { rest, headers } = headerList(args);
+  const { rest, headers, forms } = headerList(args);
   const { positional, values, set } = parseOptions(rest, ['--as', '--role', '--body', '--expect'], ['--no-auth']);
   const [methodArg, path] = positional;
   const name = values.get('--as');
   if (positional.length !== 2 || !methodArg || !path || !name) {
-    fail(`usage: ${NAME} http <method> <path> --as <criterion>-<what> [--role <role>] [--body <file>] [--header "Name: value"]... [--expect <status>] [--no-auth]`);
+    fail(`usage: ${NAME} http <method> <path> --as <criterion>-<what> [--role <role>] [--body <file> | --form "name=value" | --form "name=@file"...] [--header "Name: value"]... [--expect <status>] [--no-auth]`);
   }
   const problem = checkEvidenceName(name);
   if (problem) fail(problem);
@@ -147,13 +174,7 @@ export async function http(args: string[]): Promise<number> {
     headers[auth.header] = fillPlaceholders(auth.value, prepared.values);
     prepared.secrets.push(headers[auth.header] ?? '');
   }
-  const bodyFile = values.get('--body');
-  const body = bodyFile === undefined ? undefined : readText(bodyFile);
-  if (bodyFile !== undefined && body === '') fail(`${bodyFile} is empty or missing`);
-  if (body !== undefined && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type') && bodyValue(body) !== body) {
-    headers['content-type'] = 'application/json';
-  }
-  const call = await send(methodArg.toUpperCase(), `${prepared.apiUrl}${path}`, headers, body);
+  const call = await send(methodArg.toUpperCase(), `${prepared.apiUrl}${path}`, headers, ...requestBody(values.get('--body'), forms, headers));
   if (expect !== undefined) {
     call.checks.push({ name: `status is ${expect}`, passed: call.response?.status === Number(expect), error: call.response ? `got ${call.response.status}` : call.error });
   }

@@ -48,7 +48,7 @@ One slice (run inside its worktree)
   api call <request> --as <n>-<what> [--role <role>]
                               run a request of the API client (app.api.client) against the slice API;
                               writes evidence/<slice>-<n>-<what>.api.json, secrets removed
-  http <method> <path> --as <n>-<what> [--role <role>] [--body <file>] [--header "Name: value"]...
+  http <method> <path> --as <n>-<what> [--role <role>] [--body <file> | --form "name=value|@file"...] [--header "Name: value"]...
        [--expect <status>] [--no-auth]
                               one call to the slice API, kept as evidence the same way
   evidence collect <file>...  move captures the browser saved by bare file name into evidence/

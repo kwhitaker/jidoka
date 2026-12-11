@@ -45,7 +45,9 @@ http.createServer((req, res) => {
   req.on('data', (chunk) => (body += chunk));
   req.on('end', () => {
     res.writeHead(req.url === '/missing' ? 404 : 200, { 'content-type': 'application/json', 'set-cookie': 'sid=cookie-secret-value' });
-    res.end(JSON.stringify({ ok: true, path: req.url, sent: body ? JSON.parse(body) : null, echo: req.headers.authorization ?? '', accessToken: 'response-secret' }));
+    const type = req.headers['content-type'] ?? '';
+    const sent = type.startsWith('multipart/form-data') ? { multipart: true, file: /filename="doc\\.pdf"/.test(body), pdf: body.includes('%PDF-1.4 fake'), title: /name="title"\\r\\n\\r\\nIntake/.test(body) } : body ? JSON.parse(body) : null;
+    res.end(JSON.stringify({ ok: true, path: req.url, sent, echo: req.headers.authorization ?? '', accessToken: 'response-secret' }));
   });
 }).listen(Number(process.argv[2]));
 `;
@@ -188,6 +190,16 @@ describe('API evidence through the CLI', () => {
     assert.equal(run.status, 1);
     assert.match(run.stdout, /FAIL status is 200: got 404/);
     assert.ok(existsSync(join(box.sliceDir(), 'evidence', 'ab-1-2-missing.api.json')));
+  });
+
+  it('http sends a form with a file part, and the evidence names the file instead of holding it', () => {
+    write(join(box.root, 'doc.pdf'), '%PDF-1.4 fake');
+    const run = box.jidoka(['http', 'POST', '/uploads', '--as', '4-upload', '--form', `file=@${join(box.root, 'doc.pdf')}`, '--form', 'title=Intake']);
+    assert.equal(run.status, 0, run.stderr);
+    const call = JSON.parse(evidence('ab-1-4-upload.api.json')) as { request: { body: Record<string, string> }; response: { body: { sent: Record<string, boolean> } } };
+    assert.deepEqual(call.response.body.sent, { multipart: true, file: true, pdf: true, title: true });
+    assert.deepEqual(call.request.body, { file: '@doc.pdf (13 bytes, application/pdf)', title: 'Intake' });
+    assert.match(box.jidoka(['http', 'POST', '/uploads', '--as', '4-upload', '--form', 'file=@missing.pdf']).stderr, /no file at/);
   });
 
   it('refuses an evidence name without a criterion number', () => {
