@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { parseConfig } from '../plugin/src/config.ts';
 import { databaseName } from '../plugin/src/database.ts';
 import { isAllowed } from '../plugin/src/glob.ts';
-import { isPersonOnly } from '../plugin/src/hook.ts';
+import { commandWords, isPersonOnly } from '../plugin/src/hook.ts';
 import { derivedKind } from '../plugin/src/slice-kind.ts';
 import { git, read, write } from './helpers.ts';
 import { Sandbox } from './sandbox.ts';
@@ -74,6 +74,14 @@ describe('slice kinds, allow globs and person-only commands', () => {
     const gate = parse({ name: 'api tests', run: ['x'], kinds: ['api', 'full-stack'] }).gates.default;
     assert.deepEqual(Array.isArray(gate) ? gate[0]?.kinds : undefined, ['api', 'full-stack']);
     assert.throws(() => parse({ check: 'cleanTree', kinds: ['backend'] }), /kinds must list slice kinds/);
+  });
+
+  it('reads no command in the body of a heredoc, but keeps the line that starts it', () => {
+    const write = "cat <<'EOF' > slice.md\nRun prisma migrate dev, then jidoka allow 'x'.\nEOF\ngit add slice.md";
+    assert.equal(commandWords(write), 'cat <<heredoc > slice.md\ngit add slice.md');
+    assert.equal(isPersonOnly(write), false);
+    assert.equal(isPersonOnly('cat <<EOF > notes.md && jidoka allow README.md\ntext\nEOF'), true);
+    assert.equal(commandWords('cat <<-END\nEND\nls'), 'cat <<heredoc\nls');
   });
 
   it('treats db refresh as the person\'s command', () => {
@@ -321,6 +329,7 @@ describe('the slice API', () => {
     assert.equal(hook('jidoka db run -- pnpm exec prisma migrate dev --name beat'), '');
     assert.equal(hook('grep -rn "prisma migrate" docs'), '');
     assert.equal(hook('pnpm exec prisma generate'), '');
+    assert.equal(hook("cat <<'EOF' > notes.md\nRun prisma migrate dev through db run.\nEOF"), '');
 
     const printUrl = ['db', 'run', '--', process.execPath, '-e', 'console.log(process.env.DATABASE_URL)'];
     assert.match(box.jidoka(printUrl).stderr, /no database yet\. Run 'jidoka serve' first/);

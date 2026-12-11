@@ -195,9 +195,17 @@ function onStop(dir: string, event: HookEvent, options: HookOptions): HookResult
 // session that hides the name on purpose.
 const PERSON_ONLY = new RegExp(`(^|[\\s;&|(/\\\\])(${NAME}(\\.cmd)?|cli\\.ts)\\s+(allow|db\\s+refresh)(\\s|$|[;&|)])`);
 
-// Quoted text is an argument, such as a search pattern or a commit message, not a command.
+// A heredoc body is the text of a file or of stdin, and quoted text is an argument, such as a
+// search pattern or a commit message. Neither is a command.
+// The rest of the heredoc's first line stays: it can hold a command after the redirect.
+const HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n(?:[\s\S]*?\n)?[ \t]*\2[ \t]*(?=\n|$)/g;
+
+export function commandWords(command: string): string {
+  return command.replace(HEREDOC, '<<heredoc$3').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""');
+}
+
 export function isPersonOnly(command: string): boolean {
-  return PERSON_ONLY.test(command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""'));
+  return PERSON_ONLY.test(commandWords(command));
 }
 
 function refusePersonOnly(dir: string, event: HookEvent): HookResult {
@@ -221,7 +229,7 @@ const DB_RUN = new RegExp(`(${NAME}(\\.cmd)?|cli\\.ts)\\s+db\\s+run\\b`);
 // database from the worktree's env file. Through `db run` it uses the slice's own.
 function refuseUnguardedDatabase(dir: string, event: HookEvent): HookResult {
   const command = event.command ?? '';
-  const unquoted = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""');
+  const unquoted = commandWords(command);
   if (DB_RUN.test(unquoted)) return ALLOW;
   let guard: RegExp[] = [];
   try {
