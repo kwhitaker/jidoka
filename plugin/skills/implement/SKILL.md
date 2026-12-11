@@ -86,7 +86,7 @@ Done when `slice.md` has no `{{` placeholder and each criterion has a source and
 - the criteria in commit groups, in commit order, with each criterion in exactly one group;
 - a PR split beside it when the plan passes about 400 changed lines, whatever the PR policy;
 - for each mechanism the change needs, its source under the prior-art rule;
-- for an api or full-stack slice, three things. The slice kind. Each guarded path the slice must change (such as the schema and a migration folder), with a request that the person run `jidoka allow '<path or glob>'` in their own terminal after the yes. For each criterion checked in the running app, the request file or the `jidoka http` call that checks it;
+- for an api or full-stack slice, three things. The slice kind. Each guarded path the slice must change (such as the schema and a migration folder), with a request that the person run `jidoka allow '<path or glob>'` in their own terminal after the yes. For each criterion checked in the running app, the request file (with any `--var`) that checks it, or the `jidoka http` call and why no request fits;
 - each criterion that needs data or a role the in-app login does not have (`references/fit.md` says how to choose);
 - when step 1 found that a login is needed and `app.login` is not set, one login proposal. The proposal says:
   - what the script does, step by step (for example: it calls the dev login route and prints the token as JSON, or it posts the test password and prints the session cookie);
