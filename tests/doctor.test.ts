@@ -69,10 +69,10 @@ class Project {
 
   // A config that passes every row; each key of `guardrails` replaces the default, and undefined
   // removes it.
-  config(overrides: { guardrails?: Json; paths?: Json; app?: Json; copy?: string[] } = {}): void {
+  config(overrides: { guardrails?: Json; paths?: Json; app?: Json; copy?: string[]; gate?: unknown } = {}): void {
     const config = {
       ...(overrides.copy ? { copy: overrides.copy } : {}),
-      gate: 'gate.ts',
+      gate: overrides.gate ?? 'gate.ts',
       paths: { guarded: ['package-lock.json'], ...overrides.paths },
       app: overrides.app ?? {},
       guardrails: {
@@ -342,6 +342,67 @@ describe('doctor: the four commands', () => {
     const where = [process.execPath, '-e', `process.exit(process.cwd().endsWith('proj') ? 0 : 1)`];
     project.config({ guardrails: { commands: { typecheck: where, lint: PASS, test: PASS, format: PASS } } });
     assertRow(project.readiness(), 'typecheck', 'ok');
+  });
+});
+
+describe('doctor: the gate steps', () => {
+  let project: Project;
+  beforeEach(() => {
+    project = new Project();
+  });
+  afterEach(() => {
+    project.cleanup();
+  });
+
+  const NEEDS_DB = [process.execPath, '-e', "process.exit(process.env.DATABASE_URL === 'fake://proj_doctor' ? 0 : 4)"];
+  const CREATE = [process.execPath, '-e', "console.log('DATABASE_URL=fake://' + process.argv[1]); require('fs').writeFileSync('created.txt', process.argv[1])", '{db}'];
+  const DROP = [process.execPath, '-e', "require('fs').writeFileSync('dropped.txt', process.argv[1])", '{db}'];
+
+  function apiWith(database: Json | undefined): Json {
+    return { api: { url: 'http://localhost:3999', paths: ['api/**'], slice: { ports: [3999], start: PASS, ready: '/health', env: { PORT: '{port}' } }, ...(database ? { database } : {}) } };
+  }
+
+  it('runs each gate step once on the base, and misses one that fails there', () => {
+    project.config({
+      gate: [
+        { name: 'unit tests', run: PASS },
+        { name: 'api types', run: [process.execPath, '-e', 'process.exit(0)', 'types'], kinds: ['api'] },
+        { name: 'api lint', run: FAIL, kinds: ['api', 'full-stack'] },
+      ],
+    });
+    const run = project.readiness();
+    assert.equal(run.rows.some((found) => found.what.startsWith('gate step unit tests')), false, run.out);
+    assertRow(run, 'gate step api types (api slices)', 'ok');
+    const detail = detailOf(assertRow(run, 'gate step api lint (api, full-stack slices)', 'MISS'));
+    assert.match(detail, /every slice it runs for fails the gate/);
+    assert.match(detail, /boom/);
+    assert.equal(run.status, 1);
+  });
+
+  it('only notes a database step without --database', () => {
+    project.config({ gate: [{ name: 'migrations', run: NEEDS_DB, database: true }], app: apiWith({ create: CREATE, drop: DROP }) });
+    const run = project.readiness();
+    assert.match(detailOf(assertRow(run, 'gate step migrations', 'note')), /doctor --database/);
+    assert.equal(existsSync(join(project.repo, 'created.txt')), false);
+  });
+
+  it('runs a database step on a scratch database with --database, then drops it', () => {
+    project.config({ gate: [{ name: 'migrations', run: NEEDS_DB, database: true }], app: apiWith({ create: CREATE, drop: DROP }) });
+    const run = project.readiness(['--database']);
+    assertRow(run, 'gate step migrations', 'ok');
+    assert.equal(existsSync(join(project.repo, 'created.txt')), true);
+    assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+  });
+
+  it('drops the scratch database when a database step fails', () => {
+    project.config({ gate: [{ name: 'migrations', run: FAIL, database: true }], app: apiWith({ create: CREATE, drop: DROP }) });
+    assertRow(project.readiness(['--database']), 'gate step migrations', 'MISS');
+    assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+  });
+
+  it('misses a database step when the config has no database', () => {
+    project.config({ gate: [{ name: 'migrations', run: NEEDS_DB, database: true }], app: apiWith(undefined) });
+    assert.match(detailOf(assertRow(project.readiness(['--database']), 'gate step migrations', 'MISS')), /app\.api\.database is not set/);
   });
 });
 

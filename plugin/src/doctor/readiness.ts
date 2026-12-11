@@ -34,6 +34,8 @@ export type Readiness = {
   // Undefined when no base could be found; the rows that need one say so.
   base: Base | undefined;
   emit: Emit;
+  // Run the gate steps that need a database on a scratch one.
+  database?: boolean;
 };
 
 const OUTPUT_LINES = 20;
@@ -64,10 +66,11 @@ function waived(item: WaivableItem, what: string, guardrails: Guardrails, emit: 
   return waiver !== undefined;
 }
 
-export function run(command: string[], cwd: string): { status: number; output: string } {
+export function run(command: string[], cwd: string, env?: NodeJS.ProcessEnv): { status: number; output: string } {
   const spec = spawnSpec(command);
   const result = spawnSync(spec.file, spec.args, {
     cwd,
+    env: env ?? process.env,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     windowsHide: true,
@@ -82,7 +85,7 @@ export function tail(output: string): string[] {
 }
 
 // Why the commands cannot run against the base in this checkout, if they cannot.
-function basePrecondition(context: Readiness): string | undefined {
+export function basePrecondition(context: Readiness): string | undefined {
   const { repo, base } = context;
   if (!base) {
     return `no base found; pass --base <branch>`;

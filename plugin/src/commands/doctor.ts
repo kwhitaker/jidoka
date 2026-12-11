@@ -4,9 +4,9 @@ import { NAME } from '../name.ts';
 import { parseOptions, say } from './common.ts';
 
 export async function doctor(args: string[]): Promise<number> {
-  const { values, set } = parseOptions(args, ['--base'], ['--skip-machine']);
+  const { values, set } = parseOptions(args, ['--base'], ['--skip-machine', '--database']);
   const result = await runDoctor(
-    { cwd: process.cwd(), base: values.get('--base'), machine: !set.has('--skip-machine') },
+    { cwd: process.cwd(), base: values.get('--base'), machine: !set.has('--skip-machine'), database: set.has('--database') },
     (row) => say(formatRow(row)),
   );
   if (set.has('--skip-machine')) {

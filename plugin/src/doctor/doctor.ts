@@ -9,11 +9,12 @@ import { NAME } from '../name.ts';
 import { loadSettings, resolvedSkills, settingsFile } from '../settings.ts';
 import { VERSION } from '../version.ts';
 import { machineChecks } from './machine.ts';
+import { gateRows } from './gate-rows.ts';
 import { findBase, readinessChecks } from './readiness.ts';
 import { recordFile, writeRecord } from './record.ts';
 import { miss, note, ok, type Emit, type Row } from './rows.ts';
 
-export type DoctorOptions = { cwd: string; base?: string; machine: boolean };
+export type DoctorOptions = { cwd: string; base?: string; machine: boolean; database?: boolean };
 
 // `record` is the ready record doctor wrote, if it got as far as loading a config.
 export type DoctorResult = { ready: boolean; waivers: Waiver[]; record?: string };
@@ -54,7 +55,7 @@ function skillRows(loaded: LoadedConfig, emit: Emit): void {
   );
 }
 
-function repoChecks(repo: string | undefined, base: string | undefined, emit: Emit): RepoResult {
+function repoChecks(repo: string | undefined, base: string | undefined, database: boolean, emit: Emit): RepoResult {
   if (!repo) {
     emit(miss('repo', `Run ${NAME} doctor inside a checkout of the repo the slices will change`));
     return { waivers: [] };
@@ -63,7 +64,9 @@ function repoChecks(repo: string | undefined, base: string | undefined, emit: Em
   if (!loaded) return { waivers: [] };
   const found = findBase(repo, base);
   emit(found ? ok(`base: ${found.ref} (${found.commit.slice(0, 10)})`) : miss('base', base ? `${base} is not a commit here` : 'No origin HEAD, main or master here; pass --base <branch>'));
-  readinessChecks({ repo, config: loaded.config, configDir: loaded.dir, base: found, emit });
+  const context = { repo, config: loaded.config, configDir: loaded.dir, base: found, emit, database };
+  readinessChecks(context);
+  gateRows(context);
   emit(ok(`generic rules: ${GUARDRAILS_DIR}`));
   skillRows(loaded, emit);
   return { waivers: loaded.config.guardrails.waivers, loaded };
@@ -79,7 +82,7 @@ export async function runDoctor(options: DoctorOptions, print: Emit): Promise<Do
   if (options.machine) {
     await machineChecks(emit, repo);
   }
-  const { waivers, loaded } = repoChecks(repo, options.base, emit);
+  const { waivers, loaded } = repoChecks(repo, options.base, options.database === true, emit);
   if (!repo || !loaded) {
     return { ready, waivers };
   }

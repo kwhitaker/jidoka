@@ -75,9 +75,10 @@ All slices
   abandon <id>                turn the gate off and archive a slice that will not finish
   prune [--older-than <days>] [--yes]          list or delete old archives, and drop the slice
                               databases a done could not drop
-  doctor [--base <branch>] [--skip-machine]
+  doctor [--base <branch>] [--skip-machine] [--database]
                               check this machine and this repo's guardrails; refuses on any MISS.
-                              new and start need its ready record
+                              new and start need its ready record; --database also runs the gate steps
+                              that need a database, on a scratch one it drops after
   guardrails init [--repo]    draft the missing guardrails in the user config folder (or .jidoka/)
   rules [--for <path>...]     the guardrail files a slice loads here, one per line
   config                      the resolved project config and user settings, as JSON
