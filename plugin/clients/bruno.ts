@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 
-import { bodyValue, type ApiCall, type ApiCheck, type ApiClient, type ClientContext, type Headers } from '../src/api-call.ts';
+import { bodyValue, redactCall, type ApiCall, type ApiCheck, type ApiClient, type ClientContext, type Headers } from '../src/api-call.ts';
 import { isSecretName } from '../src/redact.ts';
 import { readText, writeText } from '../src/files.ts';
 import { spawnSpec } from '../src/procs.ts';
@@ -96,7 +96,10 @@ const client: ApiClient = {
     const base = envName ? environmentVars(readText(join(collection, 'environments', `${envName}.bru`))) : {};
     const envFile = join(context.scratch, 'bruno-env.json');
     const reportFile = join(context.scratch, 'bruno-report.json');
-    writeText(envFile, environmentFile({ ...base, ...context.vars }));
+    const vars = { ...base, ...context.vars };
+    // A named environment may keep passwords and tokens as plain vars: none of them reaches the evidence.
+    const secrets = Object.entries(vars).filter(([name]) => isSecretName(name)).map(([, value]) => value);
+    writeText(envFile, environmentFile(vars));
     try {
       chmodSync(envFile, 0o600);
     } catch {
@@ -116,7 +119,7 @@ const client: ApiClient = {
         const output = `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? result.error.message : ''}`.trimEnd().split(/\r?\n/).slice(-15);
         throw new Error([`bru wrote no report (exit ${result.status ?? 'none'}). Its last output:`, ...output].join('\n'));
       }
-      return callsFromReport(JSON.parse(report) as unknown);
+      return callsFromReport(JSON.parse(report) as unknown).map((call) => redactCall(call, secrets));
     } finally {
       rmSync(envFile, { force: true });
       rmSync(reportFile, { force: true });

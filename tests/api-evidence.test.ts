@@ -59,7 +59,7 @@ appendFileSync(process.env.BRU_LOG, JSON.stringify({ target: args[1], names: Obj
 const result = {
   name: 'Get item', path: args[1],
   request: { method: 'GET', url: vars.baseUrl + '/items/' + vars.itemId, headers: { Authorization: 'Bearer ********' } },
-  response: { status: 200, statusText: 'OK', headers: { 'content-type': 'application/json' }, data: { echo: 'Bearer ' + vars.authToken, name: 'Widget' }, responseTime: 3 },
+  response: { status: 200, statusText: 'OK', headers: { 'content-type': 'application/json' }, data: { echo: 'Bearer ' + vars.authToken, name: 'Widget', note: 'admin uses ' + vars.adminPassword }, responseTime: 3 },
   error: null, status: 'pass',
   assertionResults: [{ lhsExpr: 'res.status', rhsExpr: 'eq 200', status: 'pass' }],
   testResults: [],
@@ -132,7 +132,7 @@ describe('API evidence through the CLI', () => {
     bruLog = join(box.root, 'bru.log');
     write(join(box.root, 'api.mjs'), FAKE_API);
     write(join(box.root, 'bru.mjs'), FAKE_BRU);
-    write(join(box.worktree, 'api-requests', 'environments', 'local.bru'), 'vars {\n  baseUrl: http://localhost:1\n  itemId: 7\n  authToken: placeholder\n}\n');
+    write(join(box.worktree, 'api-requests', 'environments', 'local.bru'), 'vars {\n  baseUrl: http://localhost:1\n  itemId: 7\n  authToken: placeholder\n  adminPassword: env-password-77\n}\n');
     write(join(box.worktree, 'api-requests', 'items', 'get-item.bru'), 'meta {\n  name: Get item\n}\n');
     write(join(box.root, 'body.json'), '{"name":"Widget","password":"hunter2"}');
     const path = join(box.configDir, 'config.json');
@@ -201,11 +201,12 @@ describe('API evidence through the CLI', () => {
     assert.equal(run.status, 0, run.stderr);
     const [logged] = read(bruLog).trim().split('\n').map((line) => JSON.parse(line) as { target: string; names: string[]; envFlag: boolean });
     assert.equal(logged?.target, 'items/get-item.bru');
-    assert.deepEqual(logged?.names, ['authToken', 'baseUrl', 'itemId']);
+    assert.deepEqual(logged?.names, ['adminPassword', 'authToken', 'baseUrl', 'itemId']);
     assert.equal(logged?.envFlag, false);
     const call = JSON.parse(evidence('ab-1-3-get-item.api.json')) as { url: string; response: { body: { echo: string } } };
     assert.equal(call.url, `http://localhost:${port}/items/7`);
     assert.equal(call.response.body.echo, `Bearer ${REMOVED}`);
+    assert.equal(evidence('ab-1-3-get-item.api.json').includes('env-password-77'), false);
     assert.equal(readdirSync(join(box.sliceDir(), 'evidence')).some((name) => name.includes('env')), false);
   });
 
