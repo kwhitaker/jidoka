@@ -2,6 +2,7 @@ import { NAME } from './name.ts';
 import { CliError, type Command, say, warn } from './commands/common.ts';
 import { check } from './commands/check.ts';
 import { api } from './commands/api.ts';
+import { http } from './commands/api-call.ts';
 import { abandon, done, prune } from './commands/finish.ts';
 import { reference } from './commands/reference.ts';
 import { dir, elapsed, evidence, find, line, path, status } from './commands/info.ts';
@@ -44,6 +45,12 @@ One slice (run inside its worktree)
                               run app.login and give its values to the browser for the app's origin
                               (default: the server this slice runs, else app.url)
   ref <commit> [branch]       make a read-only worktree of a reference commit; prints its path
+  api call <request> --as <n>-<what> [--role <role>]
+                              run a request of the API client (app.api.client) against the slice API;
+                              writes evidence/<slice>-<n>-<what>.api.json, secrets removed
+  http <method> <path> --as <n>-<what> [--role <role>] [--body <file>] [--header "Name: value"]...
+       [--expect <status>] [--no-auth]
+                              one call to the slice API, kept as evidence the same way
   evidence collect <file>...  move captures the browser saved by bare file name into evidence/
   evidence [--open]           write the evidence page and print its file URL
   evidence --auto-open        the same, and open it only if "openEvidence" is true in the user settings
@@ -111,6 +118,7 @@ const COMMANDS: Record<string, Command> = {
   config,
   install,
   api,
+  http,
   db,
   setup,
 };

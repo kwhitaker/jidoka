@@ -43,11 +43,34 @@ export function stackRows(context: Readiness): void {
     emit(ok(`dev server: one per slice, on ports ${config.app.dev.ports.join(', ')}`));
   }
   if (api) sliceApiRows(api, emit);
+  if (api) clientRow(api, context);
   slotRow(context);
 }
 
 // A slice API shares the machine's queues and caches with the main API unless its env keeps them
 // apart, so a missing {slice} is a note, not a MISS: some APIs have no queue or cache.
+// Bruno's CLI must start; another adapter must be a module that exists.
+function clientRow(api: ApiConfig, context: Readiness): void {
+  const client = api.client;
+  if (!client) {
+    if (api.slice) context.emit(note('API client: none', `app.api.client is not set, so API evidence comes from '${NAME} http'`));
+    return;
+  }
+  if (client.adapter !== 'bruno') {
+    const path = join(context.configDir, client.adapter);
+    context.emit(isFile(client.adapter) || isFile(path) ? ok(`API client: ${client.adapter}`) : miss(`API client: ${client.adapter}`, 'no module at that path'));
+    return;
+  }
+  const command = Array.isArray(client.options.command) ? (client.options.command as string[]) : ['bru'];
+  const result = run([...command, '--version'], context.repo);
+  const version = result.output.trim().split(/\r?\n/).at(-1) ?? '';
+  context.emit(
+    result.status === 0
+      ? ok(`API client: bruno ${version}`)
+      : miss(`API client: bruno (${command.join(' ')})`, `'${command.join(' ')} --version' exited ${result.status}. Install the Bruno CLI, or set app.api.client.command`, ...tail(result.output)),
+  );
+}
+
 function sliceApiRows(api: ApiConfig, emit: Emit): void {
   if (!api.slice) return;
   const paths = api.paths.join(', ');
