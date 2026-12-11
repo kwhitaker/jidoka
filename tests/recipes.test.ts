@@ -147,6 +147,13 @@ describe('the postgres-template recipe', () => {
     assert.match(pg('create', '--db', 'shop_ab_1', '--print', 'SLICE_DB').stdout, /^SLICE_DB=postgresql:/);
   });
 
+  it('prints the libpq variables with --libpq, so psql needs no URL', () => {
+    assert.equal(pg('refresh').status, 0);
+    const run = pg('create', '--db', 'shop_ab_1', '--libpq');
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(run.stdout.trim().split('\n').slice(1), ['PGHOST=127.0.0.1', 'PGPORT=5432', 'PGUSER=app', 'PGDATABASE=shop_ab_1', `PGPASSWORD=${SECRET}`]);
+  });
+
   it('passes the password only in PGPASSWORD, and never a query string to psql', () => {
     assert.equal(pg('refresh').status, 0);
     assert.equal(pg('create', '--db', 'shop_ab_1').status, 0);

@@ -3,7 +3,8 @@
 //   refresh  (the person) builds the template from the source database. It clones the source when
 //            nothing is connected to it, and otherwise copies it with pg_dump, so the main API may
 //            keep running. The template then refuses connections, so a clone from it never waits.
-//   create   clones the template into --db and prints <KEY>=<the slice's URL>.
+//   create   clones the template into --db and prints <KEY>=<the slice's URL>. With --libpq it also
+//            prints PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE, so psql needs no URL.
 //   drop     drops --db, also while something is connected to it.
 //
 // The source URL comes from --url, or from a dotenv file with --url-from <file>:<KEY>. Its password
@@ -11,7 +12,7 @@
 import { RecipeError, commandArg, log, main, needText, pipeCommands, readArgs, runCommand, text, valueFromEnvFile, type Values } from './common.ts';
 
 const USAGE = `usage: node postgres-template.ts <create|drop|refresh> (--url <url> | --url-from <file>:<KEY>)
-  [--db <name>] [--template <name>] [--print <KEY>] [--maintenance <database>]
+  [--db <name>] [--template <name>] [--print <KEY>] [--libpq] [--maintenance <database>]
   [--psql <command or JSON list>] [--pg-dump <command or JSON list>]`;
 
 const OPTIONS = {
@@ -20,6 +21,7 @@ const OPTIONS = {
   db: { type: 'string' },
   template: { type: 'string' },
   print: { type: 'string' },
+  libpq: { type: 'boolean' },
   maintenance: { type: 'string' },
   psql: { type: 'string' },
   'pg-dump': { type: 'string' },
@@ -120,6 +122,20 @@ function create(server: Server, values: Values, key: string): void {
   sql(server, `CREATE DATABASE ${quoteIdent(db)} TEMPLATE ${quoteIdent(template)}`);
   log(`created ${db} from ${template}`);
   process.stdout.write(`${key}=${sliceUrl(server.source, db)}\n`);
+  if (values.libpq === true) process.stdout.write(libpqLines(server, db));
+}
+
+// The libpq variables for the slice database. A Prisma URL carries keys psql refuses, such as `schema`.
+function libpqLines(server: Server, database: string): string {
+  const url = server.source;
+  const lines = [
+    `PGHOST=${url.hostname}`,
+    `PGPORT=${url.port || '5432'}`,
+    `PGUSER=${decodeURIComponent(url.username)}`,
+    `PGDATABASE=${database}`,
+  ];
+  if (server.password) lines.push(`PGPASSWORD=${server.password}`);
+  return `${lines.join('\n')}\n`;
 }
 
 function drop(server: Server, values: Values): void {
