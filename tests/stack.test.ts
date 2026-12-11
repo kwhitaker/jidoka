@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 import { ConfigError, parseConfig } from '../plugin/src/config.ts';
+import { stopTree } from '../plugin/src/procs.ts';
 import { git, read, write } from './helpers.ts';
 import { Sandbox } from './sandbox.ts';
 
@@ -352,7 +353,7 @@ describe('the shared API, setup and the dev server', () => {
       box.newSlice();
       assert.equal(box.jidoka(['api', 'start']).status, 0);
       assert.equal(box.jidoka(['serve', String(port)]).status, 0);
-      process.kill(-Number(read(box.sliceFile('serve.pid')).trim()), 'SIGKILL');
+      await stopTree(Number(read(box.sliceFile('serve.pid')).trim()));
       const restarted = box.jidoka(['serve', '--restart']);
       assert.equal(restarted.status, 0, restarted.stderr);
       assert.match(restarted.stdout, new RegExp(`dev server on http://localhost:${port}`));
