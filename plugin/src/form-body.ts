@@ -1,7 +1,8 @@
 // A multipart/form-data body for `http --form`. "name=value" is a text part; "name=@path" is a
-// file part. The evidence keeps each file's name, size and type, never its bytes.
+// file part. The evidence keeps each file's path in the repo (or only its name, for a file outside
+// the repo), its size and its type, never its bytes.
 import { readFileSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
+import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
@@ -20,7 +21,13 @@ export class FormError extends Error {}
 
 export type FormBody = { data: FormData; record: Record<string, string> };
 
-export function formBody(parts: string[], cwd: string): FormBody {
+function shownPath(path: string, repo: string): string {
+  const inRepo = relative(repo, path);
+  if (inRepo === '' || inRepo.startsWith('..') || isAbsolute(inRepo)) return basename(path);
+  return inRepo.split(sep).join('/');
+}
+
+export function formBody(parts: string[], cwd: string, repo: string): FormBody {
   const data = new FormData();
   const record: Record<string, string> = {};
   for (const part of parts) {
@@ -42,7 +49,7 @@ export function formBody(parts: string[], cwd: string): FormBody {
     }
     const type = TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
     data.append(name, new Blob([new Uint8Array(bytes)], { type }), basename(path));
-    record[name] = `@${basename(path)} (${bytes.length} bytes, ${type})`;
+    record[name] = `@${shownPath(path, repo)} (${bytes.length} bytes, ${type})`;
   }
   return { data, record };
 }

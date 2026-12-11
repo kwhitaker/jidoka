@@ -193,12 +193,15 @@ describe('API evidence through the CLI', () => {
   });
 
   it('http sends a form with a file part, and the evidence names the file instead of holding it', () => {
-    write(join(box.root, 'doc.pdf'), '%PDF-1.4 fake');
-    const run = box.jidoka(['http', 'POST', '/uploads', '--as', '4-upload', '--form', `file=@${join(box.root, 'doc.pdf')}`, '--form', 'title=Intake']);
+    write(join(box.worktree, 'fixtures', 'doc.pdf'), '%PDF-1.4 fake');
+    const run = box.jidoka(['http', 'POST', '/uploads', '--as', '4-upload', '--form', 'file=@fixtures/doc.pdf', '--form', 'title=Intake']);
     assert.equal(run.status, 0, run.stderr);
     const call = JSON.parse(evidence('ab-1-4-upload.api.json')) as { request: { body: Record<string, string> }; response: { body: { sent: Record<string, boolean> } } };
     assert.deepEqual(call.response.body.sent, { multipart: true, file: true, pdf: true, title: true });
-    assert.deepEqual(call.request.body, { file: '@doc.pdf (13 bytes, application/pdf)', title: 'Intake' });
+    assert.deepEqual(call.request.body, { file: '@fixtures/doc.pdf (13 bytes, application/pdf)', title: 'Intake' });
+    write(join(box.root, 'outside.pdf'), '%PDF-1.4 fake');
+    assert.equal(box.jidoka(['http', 'POST', '/uploads', '--as', '5-outside', '--form', `file=@${join(box.root, 'outside.pdf')}`]).status, 0);
+    assert.match(evidence('ab-1-5-outside.api.json'), /"file": "@outside\.pdf \(13 bytes/);
     assert.match(box.jidoka(['http', 'POST', '/uploads', '--as', '4-upload', '--form', 'file=@missing.pdf']).stderr, /no file at/);
   });
 

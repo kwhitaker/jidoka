@@ -134,11 +134,11 @@ async function send(method: string, url: string, headers: Record<string, string>
 }
 
 // The body to send and what the evidence shows of it. A form sets its own content type.
-function requestBody(bodyFile: string | undefined, forms: string[], headers: Record<string, string>): [string | FormData | undefined, unknown] {
+function requestBody(bodyFile: string | undefined, forms: string[], headers: Record<string, string>, worktree: string): [string | FormData | undefined, unknown] {
   if (forms.length > 0) {
     if (bodyFile !== undefined) fail('give --body or --form, not both');
     try {
-      const form = formBody(forms, process.cwd());
+      const form = formBody(forms, process.cwd(), worktree);
       return [form.data, form.record];
     } catch (error) {
       if (error instanceof FormError) fail(error.message);
@@ -174,7 +174,7 @@ export async function http(args: string[]): Promise<number> {
     headers[auth.header] = fillPlaceholders(auth.value, prepared.values);
     prepared.secrets.push(headers[auth.header] ?? '');
   }
-  const call = await send(methodArg.toUpperCase(), `${prepared.apiUrl}${path}`, headers, ...requestBody(values.get('--body'), forms, headers));
+  const call = await send(methodArg.toUpperCase(), `${prepared.apiUrl}${path}`, headers, ...requestBody(values.get('--body'), forms, headers, readLine(file(dir, 'worktree'))));
   if (expect !== undefined) {
     call.checks.push({ name: `status is ${expect}`, passed: call.response?.status === Number(expect), error: call.response ? `got ${call.response.status}` : call.error });
   }
