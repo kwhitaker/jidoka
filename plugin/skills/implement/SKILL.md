@@ -110,7 +110,7 @@ After the person says yes to the login proposal, write the script and set `app.l
 - To run a spec without recording, use `jidoka test <spec>`. Never call the test runner directly. Both commands take the test lock.
 - If a criterion and a test conflict, run `jidoka block` and say which.
 
-Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR.
+Stay inside the In scope paths. Apply the prior-art rule before any general-purpose mechanism. Commit on the slice branch with `git commit -F <file>`. Never push and never open a PR. Run a command that changes a database, such as a migration tool, as `jidoka db run -- <command>`, after `jidoka serve` made the slice's database. This changes the slice's database and not the main checkout's. Then run `jidoka serve --restart` so the slice API uses the change.
 
 Commit rules:
 - The subject starts with the prefix that `jidoka new` printed (also in the slice file, as "Commit subject prefix"), and matches `commits.subjectPattern` from `jidoka config`. If the config sets neither, follow the repo's documented convention. The subject is one short line that says what changed.
