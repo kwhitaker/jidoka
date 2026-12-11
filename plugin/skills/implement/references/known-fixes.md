@@ -22,4 +22,12 @@ Use this format:
 
 ## Entries
 
-None yet.
+### A timing test outside the slice fails under load
+
+**Symptom:** a gate step that runs tests fails on a test that measures time, such as a duration, an event-loop delay or a timeout. The test is in a file the slice did not change. Run alone with `jidoka test <spec>`, it passes.
+
+**Cause:** the gate runs the whole suite while the slice's servers (dev server, slice API) and other slices' servers also use the CPU. The test lock stops two test runs from running at once, but it does not cover servers. A tight time limit then fails by a few percent.
+
+**Fix:** run `jidoka check` once more. If the same test fails again, and nothing else fails, run `jidoka block` with both failure lines (the measured value and the limit) and the `jidoka test` pass beside them. In the report, name the first failure under Open questions, even if the second run passes. Do not change the test, its limit or its timeout. Do not skip it, and do not retry it some other way. Do not stop the slice's servers to free CPU, because the person reviews against them.
+
+**Added:** 2026-12-11
