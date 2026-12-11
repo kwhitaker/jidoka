@@ -4,9 +4,11 @@ Read this at step 5, to find the criteria that need data or a role the login doe
 
 Run `jidoka config` and read `app`. The check does what `app` says. It does not guess.
 
+What the check does also depends on the slice kind: `ui`, `api` or `full-stack`. `jidoka status` shows it, and so does the line `jidoka start` printed. A `ui` slice gets captures. An `api` slice gets API calls. A `full-stack` slice gets both.
+
 ## Reach the app
 
-Use `app.server`.
+An `api` or `full-stack` slice reaches its API first. See "A slice with its own API" below. A `ui` slice, and any slice when `app.api.slice` is not set, uses `app.server`.
 
 **`developer`.** The person runs the dev server.
 
@@ -31,6 +33,16 @@ Use `app.server`.
 4. Leave the server running when you stop. The person reviews against it. `jidoka done` stops it, and so does `jidoka serve --stop` when the person asks for that only.
 5. After a fix, run `cd <worktree> && jidoka serve --restart` before you retake a capture, unless the page already shows the fix. A dev server that watches the files shows it after a reload.
 
+**A slice with its own API.** When the config has `app.api.slice`, `jidoka serve` starts an API for an `api` or `full-stack` slice, from the slice's worktree, on a port from `app.api.slice.ports`.
+
+1. Run `cd <worktree> && jidoka serve`. It prints `slice API on http://localhost:<port>`.
+2. An `api` slice gets only that API and no dev server.
+3. A `full-stack` slice also gets the dev server, pointed at its own API. It prints `dev server on http://localhost:<port> (API: http://localhost:<api port>)`. Open that URL.
+4. With `app.api.database`, the first `serve` makes a database of the slice's own and runs the migrations on it.
+5. If `jidoka serve` refuses, run `jidoka block` with its message. It refuses when no slot is free on the machine, and it names the slices that hold the slots. It also refuses when it cannot make the database. A missing template needs `jidoka db refresh`, which only the person runs.
+6. Leave both running when you stop. `jidoka serve --stop` stops both and keeps the database. `jidoka done` and `jidoka abandon` drop it.
+7. After a fix, run `jidoka serve --restart`. It restarts the API and the dev server on the same ports and keeps the database.
+
 ## Log in
 
 When `app.login` is set, log in with `jidoka login`. It works with every value of `app.server`.
@@ -42,6 +54,8 @@ When `app.login` is set, log in with `jidoka login`. It works with every value o
 To change the role, do the three steps again. To check a screen as a person who is not logged in, run `jidoka login --clear`, then close the browser.
 
 If `jidoka login` fails because the app or its API does not answer, block as you would for a dev server that does not answer.
+
+`jidoka login` gives the login command the API URL in `JIDOKA_API_URL`, beside `JIDOKA_ORIGIN`. It is the slice's own API when one runs.
 
 Never print, return or store a token or a password. This covers the transcript, the report and the evidence. `jidoka login` writes the values only where the browser reads them. Never read that file, and never set a token in the page with a browser tool.
 
@@ -59,9 +73,25 @@ Use only jidoka's `browser` MCP server. It is headless and keeps its profile in 
 
 Close the browser when the captures are done.
 
+## Check the API
+
+Do this for an `api` or `full-stack` slice, for each criterion that the API decides.
+
+1. Run the calls after `jidoka serve` printed the slice API. The commands call the slice's own API when it runs. Otherwise they call the shared API.
+2. With `app.api.client` set, run `cd <worktree> && jidoka api call <request> --as <criterion number>-<what> [--role <role>]`. The request is a file of the client. For the Bruno adapter it is a `.bru` file of the repo's collection, as a path from the worktree root. Assertions in the file become the call's checks.
+3. Without `app.api.client`, run `cd <worktree> && jidoka http <method> <path> --as <n>-<what> [--role <role>] [--body <file>] [--header "Name: value"]... [--expect <status>] [--no-auth]`.
+4. A slice that adds an endpoint adds its request file to the repo, inside its In scope paths.
+5. Use one evidence name for each criterion. The name says what the call shows, for example `3-create-rejects-empty-name`. Make one call for each state the criterion names.
+6. Each command prints one line for each call: method, URL, status and checks. It exits 1 when a check fails or the call gets no response. Fix the cause. Do not hide the failure.
+7. Each command writes `evidence/<slice id>-<n>-<what>.api.json` with secrets removed. In the report, name each one as `evidence/<file name>`.
+
+The commands log in through `app.login` themselves, when the config needs it. Never print or store a token, and never add one to a request.
+
+To show behaviour after an API restart, run `jidoka serve --restart`, then make the call again under a new evidence name. The database stays, so the data from the first call is still there.
+
 ## Captures
 
-Make captures for each criterion that `screen` decides.
+Make captures for each criterion that `screen` decides. An `api` slice takes none.
 
 - Make one capture for each entry in `app.captures`. An entry is a set of variant values, for example a theme and a locale.
 - With `app.captures` empty, make one capture for each criterion.
@@ -77,6 +107,7 @@ A capture is evidence only when a person who follows the report's steps reaches 
 - Create it only under the test login. Never create it in a shared or production system.
 - List each record you create under Deviations in the report.
 - Delete each record before you stop, unless the person said to keep it.
+- Data you create on the slice's own database goes away with it at `jidoka done`. It needs no clean-up. Still list it under Deviations. Data in any other system keeps the rules above. This covers the shared database and any outside service.
 
 ## A gap in the config
 

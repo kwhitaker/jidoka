@@ -18,7 +18,7 @@ Examples:
 - a change to a list, a filter or a form, where the criteria name the fields and the states;
 - a library or command-line change whose criteria a spec can check.
 
-A fit does not need a user interface.
+A fit does not need a user interface. A slice that only changes an API is checked with API calls, not screens.
 
 ## Poor fit
 
@@ -29,7 +29,10 @@ Print this line with the reason and the alternative, then stop:
 | The issue | Why | Suggest |
 |---|---|---|
 | Work outside the gate's paths | The gate cannot check it | Normal work, or put the in-scope part in its own issue and slice that |
-| Changes a schema, an API contract or a migration | A slice cannot run migrations or change a contract that other code depends on | Normal work, or split the contract change into its own issue and slice the rest after it merges |
+| Changes an API contract that code outside the slice depends on | That code breaks when the slice changes the contract. It is a fit when the slice is `full-stack` and both sides are in scope | Normal work, or split the contract change into its own issue and slice the rest after it merges |
+| Changes a schema or a migration without `app.api.slice` and `app.api.database` in the config | The slice has no API and no database of its own to run it on | Normal work, or add those settings to the config first |
+
+A schema change or a migration that the slice's own API serves is a fit when the config has `app.api.slice` and `app.api.database`. The plan then asks the person to allow the guarded paths, for example `jidoka allow 'db/migrations/**'`. Only the person runs that command.
 | A dependency upgrade or a security fix that only changes a lockfile | The diff has nothing to see or to check | Normal work, with the repo's own update process |
 | A bug with no steps to reproduce it | No criterion can be checked | Find the cause first, then slice the fix |
 | A design question or a spike ("explore", "try out", "decide") | There is nothing yet to accept or reject | Build a throwaway version to answer the question, then slice the real work |
@@ -68,7 +71,11 @@ Before you give a fit verdict, list what the work needs from outside its own sco
 
 ## Changes to the API
 
-The shared API runs the code of the main checkout, not the slice's code. An issue that changes a path in `app.api.paths` (API code or schema) is a fit only when tests can check each criterion in that part. In the verdict, name those criteria. Say that the in-app check does not cover them.
+When the config has `app.api.slice`, an issue that changes a path in `app.api.paths` (API code or schema) is a fit. The slice runs its own API. With `app.api.database`, it also runs its own database and migrations.
+
+Without `app.api.slice`, the shared API runs the code of the main checkout, not the slice's code. Then the issue is a fit only when tests can check each criterion in that part. In the verdict, name those criteria. Say that the in-app check does not cover them.
+
+In both cases, name the slice kind in the verdict: `ui`, `api` or `full-stack`.
 
 ## Data and roles
 
