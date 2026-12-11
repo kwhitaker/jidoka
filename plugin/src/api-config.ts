@@ -13,6 +13,11 @@ export type SliceApiConfig = {
   // A path on the API that must answer before the API counts as started.
   ready: string;
   env: Record<string, string>;
+  // Seconds to wait for the ready path, when set.
+  readyTimeout?: number;
+  // A pattern in the API's log that means it failed to start, for a start command that stays
+  // alive after a crash, as a watch mode does.
+  failPattern?: RegExp;
 };
 
 // How a slice gets a database of its own. The commands run in the main checkout. `create` may print
@@ -74,7 +79,27 @@ function parseSlice(value: Json | undefined): SliceApiConfig | undefined {
     start,
     ready: ready.startsWith('/') ? ready : `/${ready}`,
     env,
+    readyTimeout: readyTimeout(value.readyTimeout),
+    failPattern: failPattern(value.failPattern),
   };
+}
+
+function readyTimeout(value: Json | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new ConfigError('app.api.slice.readyTimeout must be a whole number of seconds, 1 or more');
+  }
+  return value;
+}
+
+function failPattern(value: Json | undefined): RegExp | undefined {
+  const pattern = optionalString(value, 'app.api.slice.failPattern');
+  if (pattern === undefined) return undefined;
+  try {
+    return new RegExp(pattern);
+  } catch {
+    throw new ConfigError('app.api.slice.failPattern is not a valid regular expression');
+  }
 }
 
 function parseDatabase(value: Json | undefined): DatabaseConfig | undefined {

@@ -110,6 +110,7 @@ describe('the slice API', () => {
     devInfo = join(box.root, 'dev-info.json');
     write(join(tools, 'server.mjs'), FAKE_SERVER);
     write(join(tools, 'step.mjs'), STEP);
+    write(join(tools, 'crash.mjs'), "console.log('Error: Cannot find module x');\nconsole.log('The application exited with code 1. Waiting for file changes before restarting...');\nsetInterval(() => {}, 1000);\n");
     apiPorts = [await freePort(), await freePort()];
     sharedPort = await freePort();
     devPort = await freePort();
@@ -311,6 +312,30 @@ describe('the slice API', () => {
 
   it('refuses database on a step that runs no command', () => {
     assert.throws(() => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree', database: true }] })), /database needs a "run" command/);
+  });
+
+  it('stops waiting as soon as the log matches failPattern, and shows the end of the log', () => {
+    config({ slice: {
+      ports: apiPorts,
+      start: [process.execPath, join(tools, 'crash.mjs'), '{port}'],
+      failPattern: 'exited with code [1-9]',
+      readyTimeout: 600,
+    } });
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const started = Date.now();
+    box.env = { ...box.env, JIDOKA_API_WAIT: '' };
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 1);
+    assert.ok(Date.now() - started < 15000, 'serve stopped early');
+    assert.match(served.stderr, /its log matches app\.api\.slice\.failPattern \(exited with code \[1-9\]\)/);
+    assert.match(served.stderr, /Cannot find module x/);
+    assert.equal(existsSync(box.sliceFile('api.pid')), false);
+  });
+
+  it('refuses a readyTimeout that is not a whole number of seconds', () => {
+    const parse = (readyTimeout: unknown) => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree' }], app: { api: { url: 'http://localhost:1', start: ['x'], paths: ['s/**'], slice: { ports: [1], start: ['x', '{port}'], readyTimeout } } } }));
+    assert.throws(() => parse(0), /readyTimeout must be a whole number/);
+    assert.equal(parse(90).app.api?.slice?.readyTimeout, 90);
   });
 
   it('refuses a guarded database command outside db run, and db run points it at the slice database', () => {

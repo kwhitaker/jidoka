@@ -106,20 +106,31 @@ function prepare(slice: SliceApiConfig, worktree: string, configDir: string, env
   }
 }
 
-async function waitForAnswer(url: string, pid: number, say: (line: string) => void): Promise<boolean> {
-  const limit = Number(envValue('API_WAIT')) || DEFAULT_WAIT_SECONDS;
+type Wait = { url: string; pid: number; log: string; slice: SliceApiConfig; say: (line: string) => void };
+
+function lastLogLine(log: string): string {
+  const line = readText(log).trimEnd().split(/\r?\n/).at(-1) ?? '';
+  return line.length > 160 ? `${line.slice(0, 157)}...` : line;
+}
+
+// Undefined when the API answers; otherwise why it did not.
+async function waitForAnswer(wait: Wait): Promise<string | undefined> {
+  const limit = Number(envValue('API_WAIT')) || wait.slice.readyTimeout || DEFAULT_WAIT_SECONDS;
   const started = Date.now();
   let reported = 0;
-  while (!(await answers(url))) {
-    if (!isRunning(pid) || Date.now() - started > limit * 1000) return false;
+  while (!(await answers(wait.url))) {
+    if (!isRunning(wait.pid)) return 'its process ended';
+    if (wait.slice.failPattern?.test(readText(wait.log))) return `its log matches app.api.slice.failPattern (${wait.slice.failPattern.source})`;
+    if (Date.now() - started > limit * 1000) return `nothing answered within ${limit}s`;
     await sleep(500);
     const seconds = Math.floor((Date.now() - started) / 1000);
     if (seconds >= (reported + 1) * 30) {
       reported += 1;
-      say(`still waiting for ${url} (${seconds}s)`);
+      const last = lastLogLine(wait.log);
+      wait.say(`still waiting for ${wait.url} (${seconds}s)${last ? `. Last log line: ${last}` : ''}`);
     }
   }
-  return true;
+  return undefined;
 }
 
 export type StartOptions = { web: string; port?: number; say: (line: string) => void };
@@ -150,10 +161,11 @@ export async function startSliceApi(dir: string, worktree: string, loaded: Loade
   writeText(file(dir, 'api.port'), `${port}\n`);
   const url = `http://localhost:${port}`;
   options.say(`starting the slice API from ${worktree} on port ${port} (log: ${log})`);
-  if (!(await waitForAnswer(`${url}${slice.ready}`, pid, options.say))) {
+  const failed = await waitForAnswer({ url: `${url}${slice.ready}`, pid, log, slice, say: options.say });
+  if (failed) {
     await stopTree(pid);
     rmSync(file(dir, 'api.pid'), { force: true });
-    throw new SliceApiError([`the slice API did not answer at ${url}${slice.ready}. The end of its log (${log}):`, ...tail(readText(log))].join('\n'));
+    throw new SliceApiError([`the slice API did not answer at ${url}${slice.ready}: ${failed}. The end of its log (${log}):`, ...tail(readText(log))].join('\n'));
   }
   options.say(`slice API on ${url}`);
   return url;
