@@ -179,6 +179,24 @@ describe('gate library', () => {
       write(join(sliceDir, 'allowed-config'), 'vitest.config.ts\n');
       assert.equal(lib.noConfigChanges().passed, true);
     });
+
+    it('counts a guarded JSON file with only its keys reordered as unchanged, but not a changed value or array order', () => {
+      const jsonGuard = configWith({ paths: { source: 'src', guarded: ['suppressions.json'] } });
+      write(join(repo, 'suppressions.json'), JSON.stringify({ b: { count: 2 }, a: { count: 1 }, list: [1, 2] }, null, 2));
+      commit('suppressions');
+      base = git(repo, 'rev-parse', 'HEAD').trim();
+      write(join(repo, 'suppressions.json'), JSON.stringify({ a: { count: 1 }, b: { count: 2 }, list: [1, 2] }, null, 2));
+      commit('sort');
+      const sorted = createLibrary(sliceFor(jsonGuard)).noConfigChanges();
+      assert.equal(sorted.passed, true, sorted.lines.join('\n'));
+      assert.match(sorted.lines.join('\n'), /suppressions\.json: only the order of its JSON keys changed/);
+      write(join(repo, 'suppressions.json'), JSON.stringify({ a: { count: 1 }, b: { count: 2 }, list: [2, 1] }, null, 2));
+      commit('reorder an array');
+      assert.equal(createLibrary(sliceFor(jsonGuard)).noConfigChanges().passed, false);
+      write(join(repo, 'suppressions.json'), JSON.stringify({ a: { count: 1 }, b: { count: 3 }, list: [1, 2] }, null, 2));
+      commit('grow a count');
+      assert.equal(createLibrary(sliceFor(jsonGuard)).noConfigChanges().passed, false);
+    });
   });
 
   describe('report', () => {

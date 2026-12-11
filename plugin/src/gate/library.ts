@@ -15,6 +15,7 @@ import { listAddedComments } from './comments.ts';
 import { evidenceMisses } from './criteria-evidence.ts';
 import { criteriaMisses } from './criteria-specs.ts';
 import { duplicatedStyles } from './duplicate-styles.ts';
+import { sameJson } from './json-same.ts';
 
 const DISABLING =
   /\.skip\(|(^|[^A-Za-z0-9_.])(xit|xdescribe|fit|fdescribe)\(|\.only\(|eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck/;
@@ -203,16 +204,20 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     noConfigChanges(globs = config.paths.guarded) {
       const allowed = new Set(readLines(join(slice.dir, 'allowed-config')));
       const deleted = gitLines(worktree, ['diff', '--name-only', '--diff-filter=D', mergeBase, 'HEAD']);
-      const hits = [...new Set([...slice.changed, ...deleted])].filter(
+      const guarded = [...new Set([...slice.changed, ...deleted])].filter(
         (path) => !isAllowed(path, allowed) && matchesAny(path, globs),
       );
+      const reordered = guarded.filter((path) => sameJson(worktree, mergeBase, path));
+      const hits = guarded.filter((path) => !reordered.includes(path));
+      const notes = reordered.map((path) => `${path}: only the order of its JSON keys changed, so it counts as unchanged`);
       if (hits.length === 0) {
-        return pass();
+        return pass(...notes);
       }
       return fail(
         'The diff changes files that decide how the checks run:',
         ...hits.map((path) => `  ${path}`),
         `If the issue needs this change, run '${NAME} block' and ask the person. Only the person runs '${NAME} allow <file>'.`,
+        ...notes,
       );
     },
 
