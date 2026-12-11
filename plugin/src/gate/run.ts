@@ -11,6 +11,7 @@ import { DEFAULT_GATE, loadConfig, type DataStep, type GateSpec } from '../confi
 import { isoNow, readLine } from '../files.ts';
 import { git, gitLines } from '../git.ts';
 import { spawnSpec } from '../procs.ts';
+import { kindOf } from '../slice-kind.ts';
 import { sliceId } from '../slice.ts';
 import type { Check, CheckResult, GateApi, GateFunction, GateLibrary, GateSlice, RunOptions } from './api.ts';
 import { createLibrary } from './library.ts';
@@ -50,6 +51,7 @@ function libraryCheck(lib: GateLibrary, name: string): Check {
     noDuplicatedStyles: () => lib.noDuplicatedStyles(),
     styleLint: () => lib.styleLint(),
     criteriaSpecs: () => lib.criteriaSpecs({ reds: true }),
+    criteriaEvidence: () => lib.criteriaEvidence(),
   };
   const check = checks[name];
   if (!check) {
@@ -65,6 +67,7 @@ function checkTitle(name: string): string {
 
 function dataSteps(steps: DataStep[], api: GateApi): void {
   for (const step of steps) {
+    if (step.kinds && !step.kinds.includes(api.slice.kind)) continue;
     if (step.check) {
       api.step(step.name ?? checkTitle(step.check), libraryCheck(api.lib, step.check));
     } else if (step.run) {
@@ -156,6 +159,7 @@ async function main(argv: string[]): Promise<number> {
     changed: gitLines(worktree, ['diff', '--name-only', '--diff-filter=ACMR', mergeBase.stdout.trim(), 'HEAD']),
     config: loaded.config,
     configDir: loaded.dir,
+    kind: kindOf(dir),
   };
   const steps: Step[] = [];
   const lib = createLibrary(slice);
@@ -170,6 +174,10 @@ async function main(argv: string[]): Promise<number> {
   if (flags.includes('--report-only')) {
     say('Only the report or the evidence changed since the last pass, so only "report written" runs.');
     api.step('report written', () => lib.reportWritten());
+    const spec = loaded.config.gates[readLine(join(dir, 'gate')) || DEFAULT_GATE];
+    if (Array.isArray(spec) && spec.some((step) => step.check === 'criteriaEvidence')) {
+      api.step('criteria evidence', () => lib.criteriaEvidence());
+    }
   } else {
     const gateName = readLine(join(dir, 'gate')) || DEFAULT_GATE;
     const spec = loaded.config.gates[gateName];

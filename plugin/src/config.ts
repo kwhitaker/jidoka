@@ -7,12 +7,15 @@ import { gitOut, mainCheckout } from './git.ts';
 import { parseGuardrails, type Guardrails } from './guardrails.ts';
 import { ConfigError, isObject, optionalString, section, stringList, type Json, type JsonObject } from './json.ts';
 import { NAME } from './name.ts';
+import { SLICE_KINDS, isSliceKind, type SliceKind } from './slice-kind.ts';
 
 export type DataStep = {
   name?: string;
   check?: string;
   run?: string[];
   cwd?: string;
+  // The slice kinds the step runs for; every kind when absent.
+  kinds?: SliceKind[];
 };
 
 export type GateSpec = string | DataStep[];
@@ -98,6 +101,14 @@ function parseStep(value: Json, where: string): DataStep {
   }
   if (step.run && !step.name) {
     throw new ConfigError(`${where} runs a command, so it needs a "name"`);
+  }
+  if (value.kinds !== undefined) {
+    const kinds = stringList(value.kinds, `${where}.kinds`, []);
+    const unknown = kinds.filter((kind) => !isSliceKind(kind));
+    if (kinds.length === 0 || unknown.length > 0) {
+      throw new ConfigError(`${where}.kinds must list slice kinds: ${SLICE_KINDS.join(', ')}`);
+    }
+    step.kinds = kinds.filter(isSliceKind);
   }
   return step;
 }

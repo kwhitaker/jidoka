@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { parseConfig } from '../plugin/src/config.ts';
 import type { GateSlice } from '../plugin/src/gate/api.ts';
+import { checkedInApp } from '../plugin/src/gate/criteria-evidence.ts';
+import type { SliceKind } from '../plugin/src/slice-kind.ts';
 import { createLibrary } from '../plugin/src/gate/library.ts';
 import { fakeCommand, git, removeDir, tempDir, withPath, write } from './helpers.ts';
 
@@ -38,11 +40,11 @@ describe('gate library', () => {
     git(repo, 'commit', '-q', '-m', message);
   }
 
-  function sliceFor(config = configWith(), id = 'ab-12'): GateSlice {
+  function sliceFor(config = configWith(), id = 'ab-12', kind: SliceKind = 'ui'): GateSlice {
     const changed = git(repo, 'diff', '--name-only', '--diff-filter=ACMR', base, 'HEAD')
       .split('\n')
       .filter(Boolean);
-    return { id, dir: sliceDir, worktree: repo, base, mergeBase: base, changed, config, configDir: root };
+    return { id, dir: sliceDir, worktree: repo, base, mergeBase: base, changed, config, configDir: root, kind };
   }
 
   it('style lint runs the repo stylelint on the changed files when a config exists', async () => {
@@ -235,6 +237,60 @@ describe('gate library', () => {
     const result = createLibrary(sliceFor()).testCountNotLower();
     assert.equal(result.passed, false);
     assert.equal(result.lines[0], 'test cases at base: 2, now: 1');
+  });
+
+  describe('criteria evidence', () => {
+    const TABLE = [
+      '## Acceptance criteria',
+      '',
+      '| # | Criterion | Source | Checked by |',
+      '|---|---|---|---|',
+      '| 1 | A stale run fails | issue | `sweep.spec.ts`: "fails a stale run" |',
+      '| 2 | The screen leaves the spinner | issue | in the app: restart the API during recognition |',
+      '| 3 | The status endpoint says failed | issue | `sweep.spec.ts`: "marks it failed", and a call to the API |',
+      '| 4 | The person checks the email | issue | by hand: owner |',
+      '',
+    ].join('\n');
+
+    function evidenceFor(kind: SliceKind, files: string[], report: string): ReturnType<ReturnType<typeof createLibrary>['criteriaEvidence']> {
+      write(join(sliceDir, 'slice.md'), TABLE);
+      for (const name of files) write(join(sliceDir, 'evidence', name), 'x');
+      write(join(sliceDir, 'report.md'), report);
+      return createLibrary(sliceFor(configWith({ paths: { source: 'src', specSuffix: ['.spec.ts'] } }), 'ab-12', kind)).criteriaEvidence();
+    }
+
+    it('knows which criteria are checked in the running app', () => {
+      const suffixes = ['.spec.ts'];
+      assert.equal(checkedInApp('`sweep.spec.ts`: "fails a stale run"', suffixes), false);
+      assert.equal(checkedInApp('`sweep.spec.ts`: "the app call fails"', suffixes), false);
+      assert.equal(checkedInApp('in the app: open the list', suffixes), true);
+      assert.equal(checkedInApp('`a.spec.ts`: "x", and in the app', suffixes), true);
+      assert.equal(checkedInApp('by hand: owner', suffixes), false);
+    });
+
+    it('needs an API call for each app criterion of an api slice, and no capture', () => {
+      const report = 'evidence/ab-12-2-spinner.api.json and evidence/ab-12-3-status.api.json';
+      const result = evidenceFor('api', ['ab-12-2-spinner.api.json', 'ab-12-3-status.api.json'], report);
+      assert.equal(result.passed, true, result.lines.join('\n'));
+    });
+
+    it('refuses an api slice that has only a capture, and names the commands', () => {
+      const result = evidenceFor('api', ['ab-12-2-spinner.png', 'ab-12-3-status.api.json'], 'evidence/ab-12-2-spinner.png evidence/ab-12-3-status.api.json');
+      assert.equal(result.passed, false);
+      assert.match(result.lines.join('\n'), /criterion 2 is checked in the running app, so it needs an API call .*jidoka api call/);
+    });
+
+    it('needs a capture for a ui slice, and either for a full-stack slice', () => {
+      const files = ['ab-12-2-spinner-light.png', 'ab-12-3-status.api.json'];
+      const report = 'evidence/ab-12-2-spinner-light.png evidence/ab-12-3-status.api.json';
+      assert.match(evidenceFor('ui', files, report).lines.join('\n'), /criterion 3 .* needs a capture/);
+      assert.equal(evidenceFor('full-stack', files, report).passed, true);
+    });
+
+    it('refuses evidence the report does not name', () => {
+      const result = evidenceFor('api', ['ab-12-2-spinner.api.json', 'ab-12-3-status.api.json'], 'evidence/ab-12-2-spinner.api.json');
+      assert.match(result.lines.join('\n'), /criterion 3: report\.md names none of evidence\/ab-12-3-status\.api\.json/);
+    });
   });
 });
 

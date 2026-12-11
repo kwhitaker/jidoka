@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
+import { parseConfig } from '../plugin/src/config.ts';
 import { databaseName } from '../plugin/src/database.ts';
 import { isAllowed } from '../plugin/src/glob.ts';
 import { isPersonOnly } from '../plugin/src/hook.ts';
@@ -65,6 +66,13 @@ describe('slice kinds, allow globs and person-only commands', () => {
     assert.equal(isAllowed('db/migrations/20261211_x/migration.sql', ['db/migrations/**']), true);
     assert.equal(isAllowed('apps/a/package.json', ['package.json']), false);
     assert.equal(isAllowed('package.json', ['package.json']), true);
+  });
+
+  it('reads the kinds of a gate data step, and refuses an unknown kind', () => {
+    const parse = (step: Json) => parseConfig(JSON.stringify({ gate: [step] }));
+    const gate = parse({ name: 'api tests', run: ['x'], kinds: ['api', 'full-stack'] }).gates.default;
+    assert.deepEqual(Array.isArray(gate) ? gate[0]?.kinds : undefined, ['api', 'full-stack']);
+    assert.throws(() => parse({ check: 'cleanTree', kinds: ['backend'] }), /kinds must list slice kinds/);
   });
 
   it('treats db refresh as the person\'s command', () => {
@@ -257,6 +265,23 @@ describe('the slice API', () => {
     assert.equal(pruned.status, 0, pruned.stderr);
     assert.match(pruned.stdout, /dropped the database main_ab_1/);
     assert.equal(existsSync(join(archive, archived ?? '', 'database-left')), false);
+  });
+
+  it('runs only the gate steps for the slice kind', () => {
+    config();
+    const path = join(box.configDir, 'config.json');
+    const raw = JSON.parse(read(path)) as Json;
+    const fails = [process.execPath, '-e', 'process.exit(1)'];
+    write(path, JSON.stringify({ ...raw, gate: { fake: [{ name: 'api checks', run: fails, kinds: ['api'] }, { check: 'cleanTree' }] } }));
+    box.acceptConfig();
+    assert.equal(startSlice(['client/page.ts']).status, 0);
+    const ui = box.jidoka(['check']);
+    assert.equal(ui.status, 0, ui.stdout + ui.stderr);
+    write(box.sliceFile('slice.md'), '# Slice\n\n## In scope\n- `server/routes.ts`\n');
+    assert.equal(box.jidoka(['start']).status, 0);
+    const api = box.jidoka(['check', '--force']);
+    assert.equal(api.status, 2, api.stdout + api.stderr);
+    assert.match(api.stdout + api.stderr, /api checks/);
   });
 
   it('runs db refresh in the main checkout', () => {

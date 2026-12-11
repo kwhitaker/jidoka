@@ -1,4 +1,5 @@
 import type { Config } from '../config.ts';
+import type { SliceKind } from '../slice-kind.ts';
 
 export type CheckResult = { passed: boolean; lines: string[] };
 
@@ -16,6 +17,8 @@ export type GateSlice = {
   changed: string[];
   config: Config;
   configDir: string;
+  // ui, api or full-stack, as `start` recorded it.
+  kind: SliceKind;
 };
 
 export type RunOptions = { cwd?: string; env?: NodeJS.ProcessEnv };
@@ -33,6 +36,7 @@ export interface GateLibrary {
   noDuplicatedStyles(root?: string): CheckResult;
   styleLint(options?: { root?: string; command?: string[] }): Promise<CheckResult>;
   criteriaSpecs(options?: { reds?: boolean }): CheckResult;
+  criteriaEvidence(): CheckResult;
 }
 
 export type GateApi = {

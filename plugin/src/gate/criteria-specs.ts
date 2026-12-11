@@ -22,7 +22,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function criteriaRows(path: string): Row[] {
+export function criteriaRows(path: string): Row[] {
   const rows: Row[] = [];
   let checkedCol: number | undefined;
   for (const raw of readText(path).split('\n')) {

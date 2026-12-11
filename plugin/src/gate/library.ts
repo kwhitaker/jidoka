@@ -12,6 +12,7 @@ import { spawnSpec } from '../procs.ts';
 import { packageExec } from '../runners.ts';
 import type { CheckResult, GateLibrary, GateSlice } from './api.ts';
 import { listAddedComments } from './comments.ts';
+import { evidenceMisses } from './criteria-evidence.ts';
 import { criteriaMisses } from './criteria-specs.ts';
 import { duplicatedStyles } from './duplicate-styles.ts';
 
@@ -339,6 +340,14 @@ export function createLibrary(slice: GateSlice): GateLibrary {
         );
       }
       return { passed: false, lines };
+    },
+
+    criteriaEvidence() {
+      const misses = evidenceMisses({ sliceDir: slice.dir, sliceId: slice.id, kind: slice.kind, suffixes: config.paths.specSuffix });
+      if (misses.length === 0) {
+        return pass(`slice kind: ${slice.kind}`);
+      }
+      return fail(`slice kind: ${slice.kind}`, ...misses);
     },
   };
 }
