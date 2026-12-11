@@ -53,6 +53,13 @@ describe('timeline', () => {
     );
   });
 
+  it('several blocks are counted, and the reason is marked as the last one', () => {
+    write(join(dir, 'blocks'), '1000 block\n1300 unblock\n2000 block\n2300 unblock\n');
+    write(join(dir, 'blocked.log'), '2026-12-07T11:37:49+0100  First reason\n2026-12-07T11:50:00+0100  Second reason\n');
+    clock([1000, 'turn-end', 'blocked'], [1300, 'resume', 'prompt'], [2000, 'turn-end', 'blocked'], [2300, 'resume', 'prompt']);
+    assert.ok(elapsed(dir).endsWith('blocked 10m in 2 blocks (last: Second reason)'), elapsed(dir));
+  });
+
   it('a wait still open counts to the end', () => {
     clock([4000, 'turn-end', 'passed']);
     assert.ok(elapsed(dir).includes('10m waiting on you (end of turn 10m)'));

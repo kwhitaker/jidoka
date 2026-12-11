@@ -83,6 +83,10 @@ function blockReason(sliceDir: string, width = 60): string {
   return reason.length <= width ? reason : `${reason.slice(0, width - 1).trimEnd()}…`;
 }
 
+function blockCount(sliceDir: string): number {
+  return readLines(join(sliceDir, 'blocks')).filter((line) => line.trim().split(/\s+/)[1] === 'block').length;
+}
+
 function endTime(sliceDir: string, now: number): number {
   return readInt(join(sliceDir, 'finished')) ?? now;
 }
@@ -114,7 +118,12 @@ function summary(sliceDir: string, now: number): string {
   }
   if (blocked) {
     const reason = blockReason(sliceDir);
-    out += `, blocked ${formatDuration(blocked)}${reason ? ` (${reason})` : ''}`;
+    const count = blockCount(sliceDir);
+    if (count > 1) {
+      out += `, blocked ${formatDuration(blocked)} in ${count} blocks${reason ? ` (last: ${reason})` : ''}`;
+    } else {
+      out += `, blocked ${formatDuration(blocked)}${reason ? ` (${reason})` : ''}`;
+    }
   }
   if (runs) {
     out += `, ${runs} gate runs`;
