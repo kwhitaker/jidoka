@@ -7,6 +7,7 @@ import { NAME } from '../name.ts';
 import { runningFromFile, stopTree } from '../procs.ts';
 import { SliceApiError, dropSliceDatabase, stopSliceApi } from '../slice-api.ts';
 import { file } from '../slice.ts';
+import { releaseSlot } from '../slots.ts';
 import { say, warn } from './common.ts';
 
 // The slice's config, read from its worktree, or from the main checkout once the worktree is gone.
@@ -54,6 +55,7 @@ export async function clearSlice(dir: string, loaded: LoadedConfig | undefined):
   if (await stopSliceApi(dir)) {
     say('stopped the slice API');
   }
+  await releaseSlot(dir);
   for (const name of ['serve.pid', 'serve.port', 'serve.api', 'serve.log', 'api.port']) {
     rmSync(file(dir, name), { force: true });
   }

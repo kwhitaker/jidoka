@@ -10,7 +10,15 @@ import { ConfigError, isObject, type Json, type JsonObject } from './json.ts';
 import { envValue } from './name.ts';
 import { configHome } from './paths.ts';
 
-export type Settings = { skills: Skills; models: Models; openEvidence: boolean };
+// `maxSlices` is an exact number of slices that may serve at once on this machine, for every repo
+// or per repo name. `memoryReserve: false` drops the memory kept free for the rest of the machine.
+export type Settings = {
+  skills: Skills;
+  models: Models;
+  openEvidence: boolean;
+  maxSlices?: number | Record<string, number>;
+  memoryReserve: boolean;
+};
 
 export function settingsFile(): string {
   return join(configHome(), 'settings.json');
@@ -38,13 +46,41 @@ export function loadSettings(path = settingsFile()): Settings {
     if (raw.openEvidence !== undefined && typeof raw.openEvidence !== 'boolean') {
       throw new ConfigError('openEvidence must be true or false');
     }
-    return { skills: parseSkills(raw), models: parseModels(raw), openEvidence: raw.openEvidence === true };
+    if (raw.memoryReserve !== undefined && typeof raw.memoryReserve !== 'boolean') {
+      throw new ConfigError('memoryReserve must be true or false');
+    }
+    return {
+      skills: parseSkills(raw),
+      models: parseModels(raw),
+      openEvidence: raw.openEvidence === true,
+      maxSlices: parseMaxSlices(raw.maxSlices),
+      memoryReserve: raw.memoryReserve !== false,
+    };
   } catch (error) {
     if (error instanceof ConfigError) {
       throw new ConfigError(`${path}: ${error.message}`);
     }
     throw error;
   }
+}
+
+function wholeNumber(value: Json | undefined): boolean {
+  return Number.isInteger(value) && Number(value) >= 1;
+}
+
+function parseMaxSlices(value: Json | undefined): number | Record<string, number> | undefined {
+  if (value === undefined) return undefined;
+  if (wholeNumber(value)) return Number(value);
+  if (isObject(value) && Object.values(value).every(wholeNumber)) {
+    return Object.fromEntries(Object.entries(value).map(([repo, count]) => [repo, Number(count)]));
+  }
+  throw new ConfigError('maxSlices must be a whole number of 1 or more, or an object of such numbers by repo name');
+}
+
+// The exact limit the settings give for one repo, if any.
+export function settingsMaxSlices(settings: Pick<Settings, 'maxSlices'>, repo: string): number | undefined {
+  const value = settings.maxSlices;
+  return typeof value === 'number' ? value : value?.[repo];
 }
 
 // Sets one skill and keeps every other key. Returns the value it replaced.

@@ -3,10 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-import { isolatesSlices } from '../api-config.ts';
-import { resolveCommand, type ApiConfig } from '../app-config.ts';
+
 import { ALWAYS_GUARDED, type Config } from '../config.ts';
-import { isFile } from '../files.ts';
 import { git, gitLines, gitOk, gitOut } from '../git.ts';
 import {
   COMMAND_NAMES,
@@ -25,6 +23,7 @@ import { parseLoginOutput } from '../login.ts';
 import { NAME } from '../name.ts';
 import { spawnSpec } from '../procs.ts';
 import { miss, note, ok, type Emit, type Row } from './rows.ts';
+import { stackRows } from './stack-rows.ts';
 
 export type Base = { ref: string; commit: string };
 
@@ -65,7 +64,7 @@ function waived(item: WaivableItem, what: string, guardrails: Guardrails, emit: 
   return waiver !== undefined;
 }
 
-function run(command: string[], cwd: string): { status: number; output: string } {
+export function run(command: string[], cwd: string): { status: number; output: string } {
   const spec = spawnSpec(command);
   const result = spawnSync(spec.file, spec.args, {
     cwd,
@@ -78,7 +77,7 @@ function run(command: string[], cwd: string): { status: number; output: string }
   return { status: result.status ?? 1, output };
 }
 
-function tail(output: string): string[] {
+export function tail(output: string): string[] {
   return output.trimEnd().split(/\r?\n/).slice(-OUTPUT_LINES);
 }
 
@@ -272,58 +271,6 @@ function fileRows(context: Readiness): void {
     ['stack', 'stack decisions', () => stackRow(context)],
     ['guarded', 'paths that always block', () => guardedRow(context)],
   ]);
-}
-
-// The stack start: the files a new worktree copies, the API check, and the dev server ports. Each
-// row shows only when the config uses it. The API check is cheap and changes nothing, so it runs.
-function stackRows(context: Readiness): void {
-  const { config, repo, configDir, emit } = context;
-  if (config.copy.length > 0) {
-    const problems = config.copy.flatMap((path) => {
-      if (git(repo, ['check-ignore', '--quiet', '--', path]).status !== 0) return [`${path} is not ignored by git, so a slice could commit it`];
-      return isFile(join(repo, path)) ? [] : [`${path} does not exist in this checkout, so ${NAME} setup cannot copy it`];
-    });
-    emit(problems.length === 0 ? ok(`copy: ${config.copy.join(', ')}`) : miss('copy', ...problems));
-  }
-  const api = config.app.api;
-  if (api?.start) {
-    const what = `api: ${api.url}, started with ${api.start.join(' ')}`;
-    if (!api.check) {
-      emit(note(what, 'app.api has no check, so nothing confirms that the API uses this machine\'s services before a start'));
-    } else {
-      const result = run(resolveCommand(api.check, configDir), repo);
-      emit(result.status === 0 ? ok(what, ['check passes']) : miss(what, `app.api.check exited ${result.status}. Its last output:`, ...tail(result.output)));
-    }
-  } else if (api) {
-    emit(note(`api: ${api.url}`, `app.api has no start command, so the person starts the API before the in-app check`));
-  }
-  if (config.app.server === 'dev-server' && config.app.dev) {
-    emit(ok(`dev server: one per slice, on ports ${config.app.dev.ports.join(', ')}`));
-  }
-  if (api) sliceApiRows(api, emit);
-}
-
-// A slice API shares the machine's queues and caches with the main API unless its env keeps them
-// apart, so a missing {slice} is a note, not a MISS: some APIs have no queue or cache.
-function sliceApiRows(api: ApiConfig, emit: Emit): void {
-  if (!api.slice) return;
-  const paths = api.paths.join(', ');
-  emit(ok(`slice API: for slices that change ${paths}, on ports ${api.slice.ports.join(', ')}`));
-  if (api.database) {
-    const refresh = api.database.refresh ? ` The person runs '${NAME} db refresh' when the template must change.` : '';
-    emit(ok(`slice database: ${api.database.create.join(' ')}`, [`Dropped at done and abandon.${refresh}`]));
-  } else {
-    emit(note('slice database: none', 'app.api.database is not set, so each slice API uses the database its env names, which may be the shared one'));
-  }
-  if (!isolatesSlices(api)) {
-    emit(
-      note(
-        'slice isolation: no env value of the slice API holds {slice}',
-        'If the API uses a queue or a cache, give each slice its own: a Redis key prefix or database number, or a',
-        'RabbitMQ vhost, with {slice} in app.api.slice.env. Otherwise a slice API may take the main API\'s jobs.',
-      ),
-    );
-  }
 }
 
 function optionalRows(context: Readiness): void {

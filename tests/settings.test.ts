@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import { ConfigError, parseConfig } from '../plugin/src/config.ts';
-import { loadSettings, opensEvidence, resolvedSkills, resolvedTiers, setSkill, type Settings } from '../plugin/src/settings.ts';
+import { loadSettings, opensEvidence, resolvedSkills, resolvedTiers, setSkill, settingsMaxSlices, type Settings } from '../plugin/src/settings.ts';
 import { GIT_IDENTITY, PLUGIN, SRC, git, read, removeDir, tempDir, write } from './helpers.ts';
 
 const CLI = join(SRC, 'cli.ts');
@@ -29,7 +29,7 @@ describe('settings file', () => {
   afterEach(() => removeDir(dir));
 
   it('gives empty skills and models for a missing file', () => {
-    assert.deepEqual(loadSettings(file), { skills: { requirements: undefined, extraReview: undefined }, models: {}, openEvidence: false });
+    assert.deepEqual(loadSettings(file), { skills: { requirements: undefined, extraReview: undefined }, models: {}, openEvidence: false, maxSlices: undefined, memoryReserve: true });
   });
 
   it('reads openEvidence, and refuses a value that is not true or false', () => {
@@ -90,11 +90,41 @@ describe('opening the evidence page', () => {
   });
 });
 
+describe('the slice limits in the settings', () => {
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = tempDir('jidoka-settings-');
+    file = join(dir, 'settings.json');
+  });
+  afterEach(() => removeDir(dir));
+
+  it('reads an exact limit for every repo or by repo, and the reserve switch', () => {
+    write(file, JSON.stringify({ maxSlices: 3, memoryReserve: false }));
+    const all = loadSettings(file);
+    assert.equal(settingsMaxSlices(all, 'shop'), 3);
+    assert.equal(all.memoryReserve, false);
+    write(file, JSON.stringify({ maxSlices: { shop: 2 } }));
+    const byRepo = loadSettings(file);
+    assert.equal(settingsMaxSlices(byRepo, 'shop'), 2);
+    assert.equal(settingsMaxSlices(byRepo, 'blog'), undefined);
+    assert.equal(byRepo.memoryReserve, true);
+  });
+
+  it('refuses a limit below 1 and a reserve that is not true or false', () => {
+    write(file, JSON.stringify({ maxSlices: 0 }));
+    assert.throws(() => loadSettings(file), /maxSlices must be/);
+    write(file, JSON.stringify({ memoryReserve: 'no' }));
+    assert.throws(() => loadSettings(file), /memoryReserve must be/);
+  });
+});
+
 describe('resolving skills and tiers', () => {
   const settings: Settings = {
     skills: { requirements: 'user:req', extraReview: 'user:review' },
     models: { 'claude-code': { fast: 'haiku', strong: 'opus' } },
     openEvidence: false,
+    memoryReserve: true,
   };
 
   it('lets the repo config win key by key', () => {

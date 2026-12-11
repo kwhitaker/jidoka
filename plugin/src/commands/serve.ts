@@ -15,6 +15,7 @@ import { runningFromFile } from '../procs.ts';
 import { SliceApiError, recordedApiPort, sliceApiRunning, sliceApiUrl, startSliceApi, stopSliceApi } from '../slice-api.ts';
 import { kindOf } from '../slice-kind.ts';
 import { file } from '../slice.ts';
+import { SlotError, releaseSlot, startWatcher, takeSlot } from '../slots.ts';
 import { fail, neededSlice, parseOptions, say } from './common.ts';
 import { checkCors, choosePort, startServer, stopServer } from './serve-servers.ts';
 
@@ -76,9 +77,30 @@ async function serveDev(serving: Serving, portArg: string | undefined): Promise<
   say(`dev server on http://localhost:${port}${api ? ` (API: ${api})` : ''}`);
 }
 
+// A slice takes a slot before its servers start, and gives it back when a start fails, so a slice
+// that cannot start holds no slot.
+async function withSlot(serving: Serving, start: () => Promise<void>): Promise<void> {
+  try {
+    await takeSlot(serving.dir, serving.worktree, serving.loaded);
+  } catch (error) {
+    if (error instanceof SlotError) fail(error.message);
+    throw error;
+  }
+  try {
+    await start();
+  } catch (error) {
+    await stopServer(serving.dir);
+    await stopSliceApi(serving.dir);
+    await releaseSlot(serving.dir);
+    throw error;
+  }
+  startWatcher(serving.dir);
+}
+
 async function stopAll(dir: string): Promise<void> {
   const stopped = await stopServer(dir);
   const apiStopped = await stopSliceApi(dir);
+  await releaseSlot(dir);
   if (stopped.running) say(`stopped the server on port ${stopped.port ?? '?'}`);
   if (apiStopped) say(`stopped the slice API on port ${recordedApiPort(dir) ?? '?'}`);
   if (!stopped.running && !apiStopped) say('no server runs for this slice');
@@ -121,22 +143,20 @@ export async function serve(args: string[]): Promise<number> {
   } else if (alreadyServing(serving, apiOnly)) {
     return 0;
   }
-  if (apiOnly) {
-    await sliceApi(serving, '');
-    return 0;
-  }
-  if (loaded.config.app.server === 'developer') {
-    const own = await sliceApi(serving, loaded.config.app.url ?? '');
-    if (own) {
-      say(`app.server is "developer": the person's dev server must run from ${worktree} and call ${own} to show this slice`);
-      return 0;
-    }
+  if (loaded.config.app.server === 'developer' && !serving.ownApi) {
     fail(`app.server is "developer": the person runs the dev server. Open ${loaded.config.app.url ?? 'the app URL'}`);
   }
-  if (loaded.config.app.server === 'dev-server') {
-    await serveDev(serving, port);
-  } else {
-    await serveBuild(serving, port, api);
-  }
+  await withSlot(serving, async () => {
+    if (apiOnly) {
+      await sliceApi(serving, '');
+    } else if (loaded.config.app.server === 'developer') {
+      const own = await sliceApi(serving, loaded.config.app.url ?? '');
+      say(`app.server is "developer": the person's dev server must run from ${worktree} and call ${own ?? 'the slice API'} to show this slice`);
+    } else if (loaded.config.app.server === 'dev-server') {
+      await serveDev(serving, port);
+    } else {
+      await serveBuild(serving, port, api);
+    }
+  });
   return 0;
 }
