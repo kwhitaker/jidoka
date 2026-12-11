@@ -63,7 +63,8 @@ function clientRow(api: ApiConfig, context: Readiness): void {
   }
   const command = Array.isArray(client.options.command) ? (client.options.command as string[]) : ['bru'];
   const result = run([...command, '--version'], context.repo);
-  const version = result.output.trim().split(/\r?\n/).at(-1) ?? '';
+  // npx and npm may print warnings around the version line.
+  const version = result.output.split(/\r?\n/).find((line) => /^v?\d+\.\d+\.\d+\b/.test(line.trim()))?.trim() ?? '';
   context.emit(
     result.status === 0
       ? ok(`API client: bruno ${version}`)
@@ -117,5 +118,5 @@ function slotRow(context: Readiness): void {
     repoMax: config.app.api?.maxSlices,
     settingsMax: settingsMaxSlices(settings, name),
   });
-  emit(note(`slices at once: ${view.limit} ${kind} slices now`, `${view.why}.`, `Set maxSlices or "memoryReserve": false in the user settings to change it.`));
+  emit(note(`slices at once: up to ${view.limit} ${kind} slices on this machine now`, `${view.why}.`, `Set maxSlices or "memoryReserve": false in the user settings to change it.`));
 }
