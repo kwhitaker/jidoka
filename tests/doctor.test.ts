@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -358,8 +358,9 @@ describe('doctor: the gate steps', () => {
   const CREATE = [process.execPath, '-e', "console.log('DATABASE_URL=fake://' + process.argv[1]); require('fs').writeFileSync('created.txt', process.argv[1])", '{db}'];
   const DROP = [process.execPath, '-e', "require('fs').writeFileSync('dropped.txt', process.argv[1])", '{db}'];
 
-  function apiWith(database: Json | undefined): Json {
-    return { api: { url: 'http://localhost:3999', paths: ['api/**'], slice: { ports: [3999], start: PASS, ready: '/health', env: { PORT: '{port}' } }, ...(database ? { database } : {}) } };
+  function apiWith(database: Json | undefined, prepare: string[][] = []): Json {
+    const slice = { ports: [3999], prepare, start: PASS, ready: '/health', env: { PORT: '{port}' } };
+    return { api: { url: 'http://localhost:3999', paths: ['api/**'], slice, ...(database ? { database } : {}) } };
   }
 
   it('runs each gate step once on the base, and misses one that fails there', () => {
@@ -398,6 +399,51 @@ describe('doctor: the gate steps', () => {
     project.config({ gate: [{ name: 'migrations', run: FAIL, database: true }], app: apiWith({ create: CREATE, drop: DROP }) });
     assertRow(project.readiness(['--database']), 'gate step migrations', 'MISS');
     assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+  });
+
+  it('runs the slice prepare on the scratch database before the database steps', () => {
+    const prepare = [[process.execPath, '-e', "require('fs').writeFileSync('prepared.txt', process.env.DATABASE_URL)"]];
+    const needsPrepare = [process.execPath, '-e', "process.exit(require('fs').existsSync('prepared.txt') ? 0 : 5)"];
+    const app = apiWith({ create: CREATE, drop: DROP }, prepare);
+    project.config({ gate: [{ name: 'migrations', run: needsPrepare, database: true }], app });
+    const run = project.readiness(['--database']);
+    assertRow(run, 'slice prepare', 'ok');
+    assertRow(run, 'gate step migrations', 'ok');
+    assert.equal(readFileSync(join(project.repo, 'prepared.txt'), 'utf8'), 'fake://proj_doctor');
+  });
+
+  it('misses the slice prepare when it fails on the scratch database, and skips the database steps', () => {
+    const app = apiWith({ create: CREATE, drop: DROP }, [PASS, FAIL]);
+    project.config({ gate: [{ name: 'migrations', run: NEEDS_DB, database: true }], app });
+    const run = project.readiness(['--database']);
+    const detail = detailOf(assertRow(run, 'slice prepare', 'MISS'));
+    assert.match(detail, /every new slice database/);
+    assert.match(detail, /boom/);
+    assert.match(detailOf(assertRow(run, 'gate step migrations', 'MISS')), /slice prepare failed/);
+    assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+    assert.equal(run.status, 1);
+  });
+
+  it('runs the slice prepare with --database when no gate step needs a database', () => {
+    const app = apiWith({ create: CREATE, drop: DROP }, [PASS]);
+    project.config({ app });
+    assertRow(project.readiness(['--database']), 'slice prepare', 'ok');
+    assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+  });
+
+  it('only notes the slice prepare without --database', () => {
+    const app = apiWith({ create: CREATE, drop: DROP }, [PASS]);
+    project.config({ app });
+    const run = project.readiness();
+    assert.match(detailOf(assertRow(run, 'slice prepare', 'note')), /doctor --database/);
+    assert.equal(existsSync(join(project.repo, 'created.txt')), false);
+  });
+
+  it('does not run the slice prepare when the config has no database', () => {
+    const app = apiWith(undefined, [FAIL]);
+    project.config({ app });
+    const run = project.readiness(['--database']);
+    assert.equal(run.rows.some((found) => found.what.startsWith('slice prepare')), false, run.out);
   });
 
   it('misses a database step when the config has no database', () => {

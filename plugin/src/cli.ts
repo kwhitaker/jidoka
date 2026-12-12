@@ -77,8 +77,9 @@ All slices
                               databases a done could not drop
   doctor [--base <branch>] [--skip-machine] [--database]
                               check this machine and this repo's guardrails; refuses on any MISS.
-                              new and start need its ready record; --database also runs the gate steps
-                              that need a database, on a scratch one it drops after
+                              new and start need its ready record; --database also runs the slice
+                              prepare and the gate steps that need a database, on a scratch one it
+                              drops after
   guardrails init [--repo]    draft the missing guardrails in the user config folder (or .jidoka/)
   rules [--for <path>...]     the guardrail files a slice loads here, one per line
   config                      the resolved project config and user settings, as JSON

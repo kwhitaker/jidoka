@@ -1,11 +1,12 @@
 // The gate's own commands, run once on the base. A step that fails there fails for every slice it
 // runs for, so doctor finds it before the first slice does. Steps that run on the slice database
-// need a database of their own, so they run only with --database, on a scratch database.
+// need a database of their own, so they run only with --database, on a scratch database. The slice
+// prepare runs on it first, as it does on each new slice database.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-import { fillPlaceholders } from '../app-config.ts';
+import { fillPlaceholders, resolveCommand } from '../app-config.ts';
 import { repoName, type DataStep } from '../config.ts';
 import { createDatabase, databaseName, dropDatabase, readEnvFile, type DatabaseContext } from '../database.ts';
 import { NAME } from '../name.ts';
@@ -62,7 +63,7 @@ function stepRow(context: Readiness, step: RunStep, env: NodeJS.ProcessEnv | und
   );
 }
 
-type Scratch = { env: NodeJS.ProcessEnv; close: () => void };
+type Scratch = { env: NodeJS.ProcessEnv; values: Record<string, string>; close: () => void };
 
 function scratchDatabase(context: Readiness): Scratch | string {
   const api = context.config.app.api;
@@ -92,24 +93,56 @@ function scratchDatabase(context: Readiness): Scratch | string {
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  return { env, close };
+  return { env, values, close };
+}
+
+// The slice prepare, only when slices get a database of their own: without one it would run on the
+// shared database.
+function prepareSteps(context: Readiness): string[][] {
+  const api = context.config.app.api;
+  return api?.database ? (api.slice?.prepare ?? []) : [];
+}
+
+const PREPARE = 'slice prepare';
+
+// Undefined when every step passed; otherwise why the database steps cannot run.
+function prepareRow(context: Readiness, prepare: string[][], scratch: Scratch): string | undefined {
+  if (prepare.length === 0) return undefined;
+  for (const step of prepare) {
+    const command = resolveCommand(step, context.configDir).map((part) => fillPlaceholders(part, scratch.values));
+    process.stderr.write(`${NAME} doctor: running ${PREPARE}: ${command.join(' ')}\n`);
+    const result = run(command, context.repo, scratch.env);
+    if (result.status !== 0) {
+      const detail = `${command.join(' ')} exited ${result.status} on a scratch copy of the template, so every new slice database fails the same way and the slice API does not start. Its last output:`;
+      context.emit(miss(PREPARE, detail, ...tail(result.output)));
+      return 'not run, because the slice prepare failed on the scratch database';
+    }
+  }
+  context.emit(ok(`${PREPARE}: ${prepare.length} ${prepare.length === 1 ? 'command' : 'commands'}`));
+  return undefined;
 }
 
 function databaseRows(context: Readiness, steps: RunStep[]): void {
-  if (steps.length === 0) return;
+  const prepare = prepareSteps(context);
+  if (steps.length === 0 && prepare.length === 0) return;
   if (!context.database) {
-    for (const step of steps) {
-      context.emit(note(label(step), `It runs on the slice database. To check it on a scratch copy, run ${NAME} doctor --database.`));
-    }
+    const later = `To check it on a scratch copy, run ${NAME} doctor --database.`;
+    if (prepare.length > 0) context.emit(note(PREPARE, `It runs on each new slice database. ${later}`));
+    for (const step of steps) context.emit(note(label(step), `It runs on the slice database. ${later}`));
     return;
   }
   const scratch = scratchDatabase(context);
   if (typeof scratch === 'string') {
+    if (prepare.length > 0) context.emit(miss(PREPARE, `No scratch database: ${scratch}`));
     for (const step of steps) context.emit(miss(label(step), `No scratch database: ${scratch}`));
     return;
   }
   try {
-    for (const step of steps) stepRow(context, step, scratch.env);
+    const failed = prepareRow(context, prepare, scratch);
+    for (const step of steps) {
+      if (failed) context.emit(miss(label(step), failed));
+      else stepRow(context, step, scratch.env);
+    }
   } finally {
     scratch.close();
   }
