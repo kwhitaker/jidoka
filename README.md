@@ -4,7 +4,7 @@
 
 This tool does that for coding agents. It runs one issue as a gated slice: the agent works in its own worktree, cannot end its turn until the gate passes or it blocks with a question, and hands back a report with evidence from the running app.
 
-Pre-release. Nothing here runs a slice yet.
+Pre-release. It runs slices in daily use, but the commands, the config format and the slice files can change without notice.
 
 ## Development
 
