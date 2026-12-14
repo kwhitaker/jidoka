@@ -75,7 +75,23 @@ plugin/bin/jidoka install --tool claude-code
 
 On Windows, run `plugin\bin\jidoka.cmd install --tool claude-code`.
 
-`install` registers the checkout as a Claude Code plugin marketplace, installs the plugin, and puts a `jidoka` command on your PATH. Add `--requirements-skill <name>` if you have a skill of your own that turns a vague issue into checkable criteria. Then start a new Claude Code session.
+`install` registers the checkout as a Claude Code plugin marketplace, installs the plugin, and puts a `jidoka` command on your PATH. Then start a new Claude Code session.
+
+### Use your own skills
+
+jidoka needs no other skills, but it can hand two steps to ones you already use:
+
+- **`requirements`** runs when an issue's criteria are too weak to check. Without one, the agent asks its own short list of questions.
+- **`extraReview`** runs beside the fresh review at step 10, never in place of it.
+
+Set them with `install --requirements-skill <name>`, or under `"skills"` in `~/.config/jidoka/settings.json`. A repo's config can set them too, and the repo wins. Matt Pocock's skills, the `mattpocock-skills` plugin in the official Claude Code marketplace, fit both:
+
+```json
+"skills": {
+  "requirements": "mattpocock-skills:grilling",
+  "extraReview": "mattpocock-skills:code-review"
+}
+```
 
 ## Set up a repo
 
