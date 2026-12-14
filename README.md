@@ -142,6 +142,8 @@ npm run scrub
 
 `npm run scrub` refuses when a word from your scrub list appears anywhere in the repo or its history. The list lives outside the repo, at `~/.config/jidoka/scrub-words` or the path in `JIDOKA_SCRUB_WORDS`, because it holds the names it guards. The `pre-push` hook runs the same check. CI reads the list from the `SCRUB_WORDS` secret.
 
+Some choices are easy to undo by mistake: Node as the only runtime, the Stop hook that never runs the gate, `doctor` that always refuses. Each has a short record in [`docs/decisions/`](docs/decisions/README.md). Read the one that covers a change before you make it.
+
 ## Licence
 
 MIT
