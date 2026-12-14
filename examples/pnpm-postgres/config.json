@@ -1,0 +1,130 @@
+{
+  "paths": {
+    "source": ".",
+    "specSuffix": [".test.ts", ".test.tsx"],
+    "guarded": [
+      "package.json",
+      "**/package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "eslint.config.js",
+      ".prettierrc",
+      ".github/**",
+      ".env*",
+      "apps/api/prisma/**"
+    ]
+  },
+  "testRunner": "vitest",
+  "tracker": { "kind": "github", "mayChangeStatus": false },
+  "commits": {
+    "subjectPattern": "^(feat|fix|chore|docs|refactor|test)(\\([^)]+\\))?: \\S",
+    "maxBodyLines": 3
+  },
+  "workspace": "worktree",
+  "setup": [["pnpm", "install", "--frozen-lockfile", "--prefer-offline"]],
+  "copy": ["apps/web/.env", "apps/api/.env"],
+  "app": {
+    "server": "dev-server",
+    "dev": {
+      "command": ["pnpm", "exec", "vite", "--port", "{port}", "--strictPort"],
+      "cwd": "apps/web",
+      "ports": [4174, 4175, 4176, 4177],
+      "env": { "VITE_API_URL": "{api}" }
+    },
+    "api": {
+      "url": "http://localhost:3000",
+      "start": ["pnpm", "--filter", "api", "dev"],
+      "paths": ["apps/api/**"],
+      "slice": {
+        "ports": [3101, 3102, 3103, 3104],
+        "prepare": [
+          ["pnpm", "--filter", "api^...", "build"],
+          ["pnpm", "--filter", "api", "exec", "prisma", "migrate", "deploy"],
+          ["pnpm", "--filter", "api", "exec", "prisma", "generate"]
+        ],
+        "start": ["pnpm", "--filter", "api", "dev"],
+        "ready": "/health",
+        "env": { "PORT": "{port}", "CORS_ORIGIN": "{web}" },
+        "readyTimeout": 300,
+        "failPattern": "exited with code [1-9]"
+      },
+      "database": {
+        "create": [
+          "node", "@recipes/postgres-template.ts", "create",
+          "--url-from", "apps/api/.env:DATABASE_URL",
+          "--db", "{db}", "--print", "DATABASE_URL", "--libpq"
+        ],
+        "drop": [
+          "node", "@recipes/postgres-template.ts", "drop",
+          "--url-from", "apps/api/.env:DATABASE_URL", "--db", "{db}"
+        ],
+        "refresh": [
+          "node", "@recipes/postgres-template.ts", "refresh",
+          "--url-from", "apps/api/.env:DATABASE_URL"
+        ],
+        "guard": ["prisma\\s+(migrate|db)\\b"]
+      },
+      "client": {
+        "adapter": "bruno",
+        "collection": "apps/api/bruno",
+        "env": "local",
+        "command": ["npx", "--yes", "@usebruno/cli@4.4.0"],
+        "vars": { "baseUrl": "{api}", "authToken": "{login.auth_token}" }
+      },
+      "auth": { "header": "Authorization", "value": "Bearer {login.auth_token}" }
+    },
+    "captures": [{ "theme": "light" }, { "theme": "dark" }],
+    "login": ["node", "@config/login.mjs"],
+    "howTo": "Theme: the toggle in the account menu. It stores the theme in localStorage."
+  },
+  "gate": [
+    { "check": "cleanTree" },
+    { "check": "noConfigChanges" },
+    { "check": "noDisabledChecks" },
+    { "check": "commitMessages" },
+    { "check": "criteriaSpecs" },
+    { "check": "commentsAdded" },
+    { "check": "prettierChanged" },
+    { "name": "type check", "run": ["pnpm", "turbo", "run", "check-types"] },
+    { "name": "web lint", "run": ["pnpm", "--filter", "web", "lint"], "kinds": ["ui", "full-stack"] },
+    { "name": "web unit tests", "run": ["pnpm", "--filter", "web", "test"], "kinds": ["ui", "full-stack"] },
+    { "name": "API lint", "run": ["pnpm", "--filter", "api", "lint"], "kinds": ["api", "full-stack"] },
+    { "name": "API unit tests", "run": ["pnpm", "--filter", "api", "test"], "kinds": ["api", "full-stack"] },
+    {
+      "name": "migrations applied",
+      "run": ["pnpm", "--filter", "api", "exec", "prisma", "migrate", "status"],
+      "kinds": ["api", "full-stack"],
+      "database": true
+    },
+    {
+      "name": "schema matches migrations",
+      "run": [
+        "pnpm", "--filter", "api", "exec", "prisma", "migrate", "diff",
+        "--from-config-datasource", "--to-schema", "prisma/schema.prisma", "--exit-code"
+      ],
+      "kinds": ["api", "full-stack"],
+      "database": true
+    },
+    { "check": "testCountNotLower" },
+    { "check": "criteriaEvidence" },
+    { "check": "reportWritten" }
+  ],
+  "guardrails": {
+    "commands": {
+      "typecheck": ["pnpm", "turbo", "run", "check-types"],
+      "lint": ["pnpm", "turbo", "run", "lint"],
+      "test": ["pnpm", "turbo", "run", "test"],
+      "format": ["pnpm", "exec", "prettier", "--check", "."]
+    },
+    "testing": "generic",
+    "testFacts": "docs/test-facts.md",
+    "priorArt": "generic",
+    "stack": {
+      "apps/web/": "docs/decisions/0001-web-stack.md",
+      "apps/api/": "docs/decisions/0002-api-stack.md"
+    }
+  },
+  "models": {
+    "claude-code": { "fast": "sonnet" }
+  }
+}
