@@ -338,6 +338,73 @@ describe('the slice API', () => {
     assert.equal(parse(90).app.api?.slice?.readyTimeout, 90);
   });
 
+  function requiring(requireEnv: Json[], extra: Json = {}): void {
+    config({ slice: {
+      ports: apiPorts,
+      prepare: [stepCommand('migrate')],
+      start: [process.execPath, join(tools, 'server.mjs')],
+      env: { PORT: '{port}', CORS_ORIGIN: '{web}', INFO: apiInfo },
+      requireEnv,
+      ...extra,
+    } });
+  }
+
+  it('refuses to serve while a required variable is missing or wrong, before it makes a database', () => {
+    requiring([{ name: 'QUEUE_URL', matches: '^redis://localhost' }, { name: 'MAIL_KEY' }], { envFiles: ['server.env'] });
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const missing = box.jidoka(['serve']);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /QUEUE_URL is not set in the slice API environment or server\.env \(no such file\)/);
+    assert.match(missing.stderr, /MAIL_KEY is not set/);
+    write(join(box.worktree, 'server.env'), 'QUEUE_URL=redis://prod.example.com # localhost\nMAIL_KEY="k"\n');
+    const wrong = box.jidoka(['serve']);
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /QUEUE_URL does not match \^redis/);
+    assert.doesNotMatch(wrong.stderr, /prod\.example|MAIL_KEY/);
+    assert.deepEqual(stepLines(), []);
+    assert.equal(existsSync(apiInfo), false);
+  });
+
+  it('serves when an env file or the shell gives an allowed value, and the shell wins', () => {
+    requiring([{ name: 'QUEUE_URL', matches: '^redis://localhost' }], { envFiles: ['server.env'] });
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    write(join(box.worktree, 'server.env'), 'QUEUE_URL=redis://localhost:6379\n');
+    const shell = box.jidoka(['serve'], { env: { QUEUE_URL: 'redis://prod.example.com' } });
+    assert.equal(shell.status, 1);
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 0, served.stderr);
+  });
+
+  it('checks a variable from the database after create and before the migrations, and in db run', () => {
+    requiring([{ name: 'DATABASE_URL', matches: '^real://', fromDatabase: true }]);
+    assert.equal(startSlice(['server/routes.ts']).status, 0);
+    const refused = box.jidoka(['serve']);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /DATABASE_URL does not match/);
+    assert.deepEqual(stepLines().map((line) => line.split(' ')[0]), ['create']);
+    const ran = box.jidoka(['db', 'run', '--', process.execPath, '-e', "console.log('ran')"]);
+    assert.equal(ran.status, 1);
+    assert.doesNotMatch(ran.stdout, /ran/);
+  });
+
+  it('lets db run pass when a required variable holds the web origin, which only serve knows', () => {
+    requiring([{ name: 'CORS_ORIGIN', matches: '^http://localhost:' }]);
+    assert.equal(startSlice(['server/routes.ts', 'client/page.ts']).status, 0);
+    const served = box.jidoka(['serve']);
+    assert.equal(served.status, 0, served.stderr);
+    const ran = box.jidoka(['db', 'run', '--', process.execPath, '-e', '']);
+    assert.equal(ran.status, 0, ran.stderr);
+  });
+
+  it('refuses a bad requireEnv entry', () => {
+    const parse = (requireEnv: unknown) => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree' }], app: { api: { url: 'http://localhost:1', paths: ['s/**'], slice: { ports: [1], start: ['x', '{port}'], requireEnv } } } }));
+    assert.throws(() => parse({ A: 'x' }), /requireEnv must be a list/);
+    assert.throws(() => parse([{ matches: 'x' }]), /requireEnv\[0\]\.name must be/);
+    assert.throws(() => parse([{ name: 'A', matches: '(' }]), /requireEnv\[0\]\.matches is not a valid regular expression/);
+    assert.throws(() => parse([{ name: 'A', match: 'x' }]), /unknown key: match/);
+    assert.throws(() => parse([{ name: 'A', fromDatabase: true }]), /app\.api\.database is not set/);
+  });
+
   it('refuses a guarded database command outside db run, and db run points it at the slice database', () => {
     config({ database: {
       create: [process.execPath, '@recipes/migrate-seed.ts', 'create', '--set', 'DATABASE_URL=fake://{db}', '--step', seedStep('create')],

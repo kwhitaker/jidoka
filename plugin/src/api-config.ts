@@ -2,6 +2,10 @@
 // from its worktree with its own database.
 import { ConfigError, command, commands, isObject, optionalString, portList, stringList, stringMap, type Json, type JsonObject } from './json.ts';
 
+// `matches`: a pattern the value must match. `fromDatabase`: the database's `create` command prints
+// the variable, so it is known only after the database exists.
+export type RequiredEnv = { name: string; matches?: RegExp; fromDatabase: boolean };
+
 // The API a slice starts from its worktree. `{port}`, `{web}`, `{slice}` and `{db}` in the command
 // and the env values stand for the chosen port, the dev server origin, the slice id and the
 // database name.
@@ -18,6 +22,9 @@ export type SliceApiConfig = {
   // A pattern in the API's log that means it failed to start, for a start command that stays
   // alive after a crash, as a watch mode does.
   failPattern?: RegExp;
+  requireEnv: RequiredEnv[];
+  // The env files the API loads itself, as paths from the worktree root. `requireEnv` reads them.
+  envFiles: string[];
 };
 
 // How a slice gets a database of its own. The commands run in the main checkout. `create` may print
@@ -80,8 +87,25 @@ function parseSlice(value: Json | undefined): SliceApiConfig | undefined {
     ready: ready.startsWith('/') ? ready : `/${ready}`,
     env,
     readyTimeout: readyTimeout(value.readyTimeout),
-    failPattern: failPattern(value.failPattern),
+    failPattern: pattern(value.failPattern, 'app.api.slice.failPattern'),
+    requireEnv: requiredEnv(value.requireEnv),
+    envFiles: stringList(value.envFiles, 'app.api.slice.envFiles', []),
   };
+}
+
+function requiredEnv(value: Json | undefined): RequiredEnv[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ConfigError('app.api.slice.requireEnv must be a list of { "name", "matches", "fromDatabase" }');
+  return value.map((entry, index) => {
+    const where = `app.api.slice.requireEnv[${index}]`;
+    if (!isObject(entry)) throw new ConfigError(`${where} must be an object with "name"`);
+    const unknown = Object.keys(entry).filter((key) => !['name', 'matches', 'fromDatabase'].includes(key));
+    if (unknown.length > 0) throw new ConfigError(`${where} has an unknown key: ${unknown.join(', ')}`);
+    const name = optionalString(entry.name, `${where}.name`);
+    if (!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new ConfigError(`${where}.name must be the name of an environment variable`);
+    if (entry.fromDatabase !== undefined && typeof entry.fromDatabase !== 'boolean') throw new ConfigError(`${where}.fromDatabase must be true or false`);
+    return { name, matches: pattern(entry.matches, `${where}.matches`), fromDatabase: entry.fromDatabase === true };
+  });
 }
 
 function readyTimeout(value: Json | undefined): number | undefined {
@@ -92,13 +116,13 @@ function readyTimeout(value: Json | undefined): number | undefined {
   return value;
 }
 
-function failPattern(value: Json | undefined): RegExp | undefined {
-  const pattern = optionalString(value, 'app.api.slice.failPattern');
-  if (pattern === undefined) return undefined;
+function pattern(value: Json | undefined, where: string): RegExp | undefined {
+  const source = optionalString(value, where);
+  if (source === undefined) return undefined;
   try {
-    return new RegExp(pattern);
+    return new RegExp(source);
   } catch {
-    throw new ConfigError('app.api.slice.failPattern is not a valid regular expression');
+    throw new ConfigError(`${where} is not a valid regular expression`);
   }
 }
 
@@ -169,6 +193,9 @@ export function parseApi(value: Json | undefined): ApiConfig | undefined {
   }
   if (api.database && !api.slice) {
     throw new ConfigError('app.api.database needs app.api.slice: only a slice API uses a database of its own');
+  }
+  if (!api.database && api.slice?.requireEnv.some((entry) => entry.fromDatabase)) {
+    throw new ConfigError('app.api.slice.requireEnv has a fromDatabase variable, but app.api.database is not set');
   }
   return api;
 }

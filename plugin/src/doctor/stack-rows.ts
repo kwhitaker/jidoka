@@ -10,6 +10,9 @@ import { git } from '../git.ts';
 import { availableMemory, totalMemory } from '../memory.ts';
 import { NAME } from '../name.ts';
 import { loadSettings, settingsMaxSlices } from '../settings.ts';
+import { databaseName } from '../database.ts';
+import { requiredEnvProblems } from '../required-env.ts';
+import { composeEnv } from '../slice-api.ts';
 import { ourApi } from '../stack.ts';
 import { holders } from '../slots.ts';
 import { readUsage, slotLimit } from '../usage.ts';
@@ -43,6 +46,7 @@ export function stackRows(context: Readiness): void {
     emit(ok(`dev server: one per slice, on ports ${config.app.dev.ports.join(', ')}`));
   }
   if (api) sliceApiRows(api, emit);
+  if (api) requiredEnvRow(api, context);
   if (api) clientRow(api, context);
   slotRow(context);
 }
@@ -91,6 +95,21 @@ function sliceApiRows(api: ApiConfig, emit: Emit): void {
       ),
     );
   }
+}
+
+// The variables the database's create command prints are checked with --database, in gate-rows.
+function requiredEnvRow(api: ApiConfig, context: Readiness): void {
+  const names = api.slice?.requireEnv.filter((entry) => !entry.fromDatabase).map((entry) => entry.name) ?? [];
+  if (!api.slice || names.length === 0) return;
+  const repo = repoName(context.repo);
+  const web = `http://localhost:${context.config.app.dev?.ports[0] ?? 1}`;
+  const values = { repo, slice: 'doctor', db: databaseName(repo, 'doctor'), port: String(api.slice.ports[0] ?? ''), web };
+  const problems = requiredEnvProblems({ slice: api.slice, env: composeEnv(api, {}, values), root: context.repo, database: false });
+  context.emit(
+    problems.length === 0
+      ? ok(`slice API environment: ${[...new Set(names)].join(', ')}`)
+      : miss('slice API environment', ...problems, 'Set each one in app.api.slice.env, in this shell, or in a file that app.api.slice.envFiles names.'),
+  );
 }
 
 // A note, never a MISS: the number changes with what else runs on the machine.

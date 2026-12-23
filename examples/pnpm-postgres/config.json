@@ -45,6 +45,11 @@
         "start": ["pnpm", "--filter", "api", "dev"],
         "ready": "/health",
         "env": { "PORT": "{port}", "CORS_ORIGIN": "{web}" },
+        "envFiles": ["apps/api/.env"],
+        "requireEnv": [
+          { "name": "DATABASE_URL", "matches": "^postgres(ql)?://([^@/]*@)?(localhost|127\\.0\\.0\\.1)[:/]", "fromDatabase": true },
+          { "name": "REDIS_URL", "matches": "^redis://(localhost|127\\.0\\.0\\.1)[:/]" }
+        ],
         "readyTimeout": 300,
         "failPattern": "exited with code [1-9]"
       },

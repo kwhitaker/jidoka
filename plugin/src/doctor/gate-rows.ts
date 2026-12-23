@@ -10,6 +10,8 @@ import { fillPlaceholders, resolveCommand } from '../app-config.ts';
 import { repoName, type DataStep } from '../config.ts';
 import { createDatabase, databaseName, dropDatabase, readEnvFile, type DatabaseContext } from '../database.ts';
 import { NAME } from '../name.ts';
+import { requiredEnvProblems } from '../required-env.ts';
+import { composeEnv } from '../slice-api.ts';
 import { file } from '../slice.ts';
 import { basePrecondition, run, tail, type Readiness } from './readiness.ts';
 import { miss, note, ok } from './rows.ts';
@@ -79,10 +81,7 @@ function scratchDatabase(context: Readiness): Scratch | string {
     rmSync(dir, { recursive: true, force: true });
     return (error as Error).message;
   }
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const [key, value] of Object.entries(database.env)) env[key] = fillPlaceholders(value, values);
-  Object.assign(env, readEnvFile(file(dir, 'api.env')));
-  for (const [key, value] of Object.entries(api.slice?.env ?? {})) env[key] = fillPlaceholders(value, values);
+  const env = composeEnv(api, readEnvFile(file(dir, 'api.env')), values);
   const close = (): void => {
     try {
       const name = dropDatabase(database, dbContext);
@@ -122,23 +121,42 @@ function prepareRow(context: Readiness, prepare: string[][], scratch: Scratch): 
   return undefined;
 }
 
+// Runs before the prepare, which would change whatever database a wrong variable names.
+function databaseEnvRow(context: Readiness, scratch: Scratch): string | undefined {
+  const slice = context.config.app.api?.slice;
+  const requireEnv = slice?.requireEnv.filter((entry) => entry.fromDatabase) ?? [];
+  if (!slice || requireEnv.length === 0) return undefined;
+  const problems = requiredEnvProblems({ slice: { ...slice, requireEnv }, env: scratch.env, root: context.repo, database: true });
+  if (problems.length === 0) {
+    context.emit(ok(`slice API environment from the database: ${requireEnv.map((entry) => entry.name).join(', ')}`));
+    return undefined;
+  }
+  context.emit(miss('slice API environment from the database', ...problems));
+  return 'not run, because the database gave the slice API a missing or wrong variable';
+}
+
 function databaseRows(context: Readiness, steps: RunStep[]): void {
   const prepare = prepareSteps(context);
-  if (steps.length === 0 && prepare.length === 0) return;
+  const fromDatabase = context.config.app.api?.slice?.requireEnv.some((entry) => entry.fromDatabase) ?? false;
+  if (steps.length === 0 && prepare.length === 0 && !fromDatabase) return;
   if (!context.database) {
     const later = `To check it on a scratch copy, run ${NAME} doctor --database.`;
+    if (fromDatabase) context.emit(note('slice API environment from the database', `The create command prints it, and ${NAME} serve checks it. ${later}`));
     if (prepare.length > 0) context.emit(note(PREPARE, `It runs on each new slice database. ${later}`));
     for (const step of steps) context.emit(note(label(step), `It runs on the slice database. ${later}`));
     return;
   }
   const scratch = scratchDatabase(context);
   if (typeof scratch === 'string') {
+    if (fromDatabase) context.emit(miss('slice API environment from the database', `No scratch database: ${scratch}`));
     if (prepare.length > 0) context.emit(miss(PREPARE, `No scratch database: ${scratch}`));
     for (const step of steps) context.emit(miss(label(step), `No scratch database: ${scratch}`));
     return;
   }
   try {
-    const failed = prepareRow(context, prepare, scratch);
+    const wrongEnv = databaseEnvRow(context, scratch);
+    if (wrongEnv && prepare.length > 0) context.emit(miss(PREPARE, wrongEnv));
+    const failed = wrongEnv ?? prepareRow(context, prepare, scratch);
     for (const step of steps) {
       if (failed) context.emit(miss(label(step), failed));
       else stepRow(context, step, scratch.env);

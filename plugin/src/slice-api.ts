@@ -10,6 +10,7 @@ import { repoName, type LoadedConfig } from './config.ts';
 import { DatabaseError, createDatabase, databaseName, dropDatabase, readEnvFile, type DatabaseContext } from './database.ts';
 import { exists, readLine, readText, writeText } from './files.ts';
 import { mainCheckout } from './git.ts';
+import { requiredEnvProblems } from './required-env.ts';
 import { NAME, envValue } from './name.ts';
 import { answers, portInUse } from './net.ts';
 import { isRunning, runningFromFile, spawnSpec, startDetached, stopTree } from './procs.ts';
@@ -70,11 +71,21 @@ function databaseContext(dir: string, worktree: string, loaded: LoadedConfig, va
 
 // The slice API's environment: this process's, then the database's env map, then what `create`
 // printed, then the slice env map.
-function sliceEnv(dir: string, api: ApiConfig, slice: SliceApiConfig, values: Record<string, string>): NodeJS.ProcessEnv {
+export function composeEnv(api: ApiConfig, created: Record<string, string>, values: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const [key, value] of Object.entries(api.database?.env ?? {})) env[key] = fillPlaceholders(value, values);
-  Object.assign(env, readEnvFile(file(dir, 'api.env')));
-  for (const [key, value] of Object.entries(slice.env)) env[key] = fillPlaceholders(value, values);
+  Object.assign(env, created);
+  for (const [key, value] of Object.entries(api.slice?.env ?? {})) env[key] = fillPlaceholders(value, values);
+  return env;
+}
+
+// The same, refused when a variable in app.api.slice.requireEnv is missing or wrong.
+function checkedEnv(dir: string, worktree: string, api: ApiConfig, slice: SliceApiConfig, values: Record<string, string>, database = true): NodeJS.ProcessEnv {
+  const env = composeEnv(api, readEnvFile(file(dir, 'api.env')), values);
+  const problems = requiredEnvProblems({ slice, env, root: worktree, database });
+  if (problems.length > 0) {
+    throw new SliceApiError(['the slice API environment is not safe to use (app.api.slice.requireEnv), so nothing was started:', ...problems.map((problem) => `  ${problem}`)].join('\n'));
+  }
   return env;
 }
 
@@ -83,7 +94,10 @@ export function databaseCommandEnv(dir: string, worktree: string, loaded: Loaded
   const { api, slice } = needSlice(loaded.config.app.api);
   if (!api.database) throw new SliceApiError('app.api.database is not set, so the slice has no database of its own');
   if (!exists(file(dir, 'api.env'))) throw new SliceApiError(`the slice has no database yet. Run '${NAME} serve' first`);
-  return sliceEnv(dir, api, slice, sliceValues(dir, worktree, recordedApiPort(dir), ''));
+  const values = sliceValues(dir, worktree, recordedApiPort(dir), '');
+  // Only `serve` knows the web origin, and a database command does not need it.
+  const known = slice.requireEnv.filter(({ name }) => !slice.env[name]?.includes('{web}'));
+  return checkedEnv(dir, worktree, api, { ...slice, requireEnv: known }, values);
 }
 
 function prepare(slice: SliceApiConfig, worktree: string, configDir: string, env: NodeJS.ProcessEnv, values: Record<string, string>, say: (line: string) => void): void {
@@ -143,6 +157,7 @@ export async function startSliceApi(dir: string, worktree: string, loaded: Loade
   const port = await choosePort(slice, options.port);
   const values: Record<string, string> = { ...sliceValues(dir, worktree, port, options.web) };
   if (api.database) {
+    checkedEnv(dir, worktree, api, slice, values, false);
     try {
       const made = createDatabase(api.database, databaseContext(dir, worktree, loaded, values));
       options.say(made.created ? `created the database ${made.name}` : `the slice keeps its database ${made.name}`);
@@ -151,7 +166,7 @@ export async function startSliceApi(dir: string, worktree: string, loaded: Loade
       throw error;
     }
   }
-  const env = sliceEnv(dir, api, slice, values);
+  const env = checkedEnv(dir, worktree, api, slice, values);
   prepare(slice, worktree, loaded.dir, env, values, options.say);
   const log = file(dir, 'api.log');
   writeText(log, '');

@@ -144,7 +144,7 @@ jidoka doctor            # checks the machine and the repo; refuses on any MISS
 
 The gate is only as good as what it knows about the repo, so `doctor` always refuses until each item is present. Every `MISS` line names its fix. When an item really doesn't apply, waive it under `guardrails.waivers` with a reason, and the reason goes into every report. A slice won't start until `doctor` prints ready for the config as it is now.
 
-Screens, logins and a per-slice API with its own database live under `app` in the config. [`examples/pnpm-postgres/`](examples/pnpm-postgres/README.md) has a full config with all of them, and says what each part does. `jidoka config` prints the whole config with its defaults.
+Screens, logins and a per-slice API with its own database live under `app` in the config. If the API falls back to production settings when a variable is missing, list the variable in `app.api.slice.requireEnv`: `doctor` misses and `serve` refuses until it is set to a value you allow. [`examples/pnpm-postgres/`](examples/pnpm-postgres/README.md) has a full config with all of them, and says what each part does. `jidoka config` prints the whole config with its defaults.
 
 ## Development
 

@@ -446,6 +446,39 @@ describe('doctor: the gate steps', () => {
     assert.equal(run.rows.some((found) => found.what.startsWith('slice prepare')), false, run.out);
   });
 
+  function requiring(requireEnv: Json[], database?: Json, prepare: string[][] = []): Json {
+    const app = apiWith(database, prepare) as { api: { slice: Json } };
+    app.api.slice = { ...app.api.slice, requireEnv, envFiles: ['api.env'] };
+    return app;
+  }
+
+  it('misses a required slice API variable that is not set or does not match, and shows no value', () => {
+    const app = requiring([{ name: 'QUEUE_URL', matches: '^redis://localhost' }, { name: 'PORT', matches: '^3999$' }]);
+    project.config({ app });
+    assert.match(detailOf(assertRow(project.readiness(), 'slice API environment', 'MISS')), /QUEUE_URL is not set/);
+    write(join(project.repo, 'api.env'), 'QUEUE_URL=redis://prod.example.com\n');
+    const wrong = project.readiness();
+    assert.match(detailOf(assertRow(wrong, 'slice API environment', 'MISS')), /QUEUE_URL does not match/);
+    assert.doesNotMatch(wrong.out, /prod\.example/);
+    assert.equal(wrong.status, 1);
+    write(join(project.repo, 'api.env'), 'QUEUE_URL=redis://localhost:6379\n');
+    assertRow(project.readiness(), 'slice API environment', 'ok');
+  });
+
+  it('checks a variable from the database only with --database, and before the slice prepare', () => {
+    const marker = [process.execPath, '-e', "require('fs').writeFileSync('prepared.txt', 'x')"];
+    const entry = (matches: string): Json[] => [{ name: 'DATABASE_URL', matches, fromDatabase: true }];
+    project.config({ app: requiring(entry('^real://'), { create: CREATE, drop: DROP }, [marker]) });
+    assertRow(project.readiness(), 'slice API environment from the database', 'note');
+    const run = project.readiness(['--database']);
+    assert.match(detailOf(assertRow(run, 'slice API environment from the database', 'MISS')), /DATABASE_URL does not match/);
+    assertRow(run, 'slice prepare', 'MISS');
+    assert.equal(existsSync(join(project.repo, 'prepared.txt')), false);
+    assert.equal(existsSync(join(project.repo, 'dropped.txt')), true);
+    project.config({ app: requiring(entry('^fake://'), { create: CREATE, drop: DROP }) });
+    assertRow(project.readiness(['--database']), 'slice API environment from the database', 'ok');
+  });
+
   it('misses a database step when the config has no database', () => {
     project.config({ gate: [{ name: 'migrations', run: NEEDS_DB, database: true }], app: apiWith(undefined) });
     assert.match(detailOf(assertRow(project.readiness(['--database']), 'gate step migrations', 'MISS')), /app\.api\.database is not set/);

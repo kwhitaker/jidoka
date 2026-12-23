@@ -39,7 +39,7 @@ An `api` or `full-stack` slice reaches its API first. See "A slice with its own 
 2. An `api` slice gets only that API and no dev server.
 3. A `full-stack` slice also gets the dev server, pointed at its own API. It prints `dev server on http://localhost:<port> (API: http://localhost:<api port>)`. Open that URL.
 4. With `app.api.database`, the first `serve` makes a database of the slice's own and runs the migrations on it.
-5. If `jidoka serve` refuses, run `jidoka block` with its message. It refuses when no slot is free on the machine, and it names the slices that hold the slots. It also refuses when it cannot make the database. A missing template needs `jidoka db refresh`, which only the person runs.
+5. If `jidoka serve` refuses, run `jidoka block` with its message. It refuses when no slot is free on the machine, and it names the slices that hold the slots. It also refuses when it cannot make the database. A missing template needs `jidoka db refresh`, which only the person runs. It also refuses when a variable in `app.api.slice.requireEnv` is missing or has a value the config does not allow. Never set that variable yourself to get past it.
 6. Leave both running when you stop. `jidoka serve --stop` stops both and keeps the database. `jidoka done` and `jidoka abandon` drop it.
 7. After a fix, run `jidoka serve --restart`. It restarts the API and the dev server on the same ports and keeps the database.
 
