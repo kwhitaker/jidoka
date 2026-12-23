@@ -118,5 +118,6 @@ export function config(args: string[]): void {
     paths: { scope: c.paths.scope, guarded: c.paths.guarded },
     waivers: c.guardrails.waivers,
   };
-  say(JSON.stringify(view, null, 2));
+  // JSON writes a RegExp as {}, which would hide the pattern.
+  say(JSON.stringify(view, (_key, value: unknown) => (value instanceof RegExp ? value.source : value), 2));
 }

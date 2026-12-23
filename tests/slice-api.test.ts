@@ -413,6 +413,14 @@ describe('the slice API', () => {
     assert.equal(ran.status, 0, ran.stderr);
   });
 
+  it('config prints the pattern a required variable must match', () => {
+    requiring([{ name: 'QUEUE_URL', matches: '^redis://localhost' }]);
+    const shown = JSON.parse(box.jidoka(['config']).stdout) as { app: { api: { slice: { requireEnv: Json[] } } } };
+    const printed = new RegExp(String(shown.app.api.slice.requireEnv[0]?.matches));
+    assert.equal(printed.test('redis://localhost:6379'), true);
+    assert.equal(printed.test('redis://prod.example.com'), false);
+  });
+
   it('refuses a bad requireEnv entry', () => {
     const parse = (requireEnv: unknown) => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree' }], app: { api: { url: 'http://localhost:1', paths: ['s/**'], slice: { ports: [1], start: ['x', '{port}'], requireEnv } } } }));
     assert.throws(() => parse({ A: 'x' }), /requireEnv must be a list/);
