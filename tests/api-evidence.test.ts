@@ -197,7 +197,9 @@ describe('API evidence through the CLI', () => {
     for (const secret of [TOKEN, 'hunter2', 'cookie-secret-value', 'response-secret']) {
       assert.equal(text.includes(secret), false, secret);
     }
-    const call = JSON.parse(text) as { request: { headers: Record<string, string>; body: Record<string, string> }; response: { body: Record<string, unknown> } };
+    const call = JSON.parse(text) as { commit: string; uncommitted: string[]; request: { headers: Record<string, string>; body: Record<string, string> }; response: { body: Record<string, unknown> } };
+    assert.equal(call.commit, box.base);
+    assert.ok(Array.isArray(call.uncommitted));
     assert.equal(call.request.headers.Authorization, REMOVED);
     assert.equal(call.request.body.name, 'Widget');
     assert.equal(call.response.body.echo, `Bearer ${REMOVED}`);

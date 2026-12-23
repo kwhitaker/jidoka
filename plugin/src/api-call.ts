@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type { ClientConfig } from './api-config.ts';
+import type { Stamp } from './evidence-commits.ts';
 import { isFile, writeText } from './files.ts';
 import type { JsonObject } from './json.ts';
 import { PLUGIN_ROOT } from './paths.ts';
@@ -93,12 +94,12 @@ export function checkEvidenceName(name: string): string | undefined {
 }
 
 // Writes one file per call and returns their names relative to the slice folder.
-export function writeCallEvidence(sliceDir: string, sliceId: string, name: string, calls: ApiCall[], secrets: string[]): string[] {
+export function writeCallEvidence(sliceDir: string, sliceId: string, name: string, calls: ApiCall[], secrets: string[], stamp: Stamp): string[] {
   const folder = join(sliceDir, 'evidence');
   mkdirSync(folder, { recursive: true });
   return calls.map((call, index) => {
     const file = `${sliceId}-${name}${calls.length > 1 ? `-${index + 1}` : ''}.api.json`;
-    writeText(join(folder, file), `${JSON.stringify(redactCall(call, secrets), null, 2)}\n`);
+    writeText(join(folder, file), `${JSON.stringify({ ...stamp, ...redactCall(call, secrets) }, null, 2)}\n`);
     return `evidence/${file}`;
   });
 }

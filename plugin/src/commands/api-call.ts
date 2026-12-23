@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import { bodyValue, callSummary, checkEvidenceName, loadClient, redactCall, writeCallEvidence, type ApiCall, type Headers } from '../api-call.ts';
 import { fillPlaceholders } from '../app-config.ts';
+import { stampNow, type Stamp } from '../evidence-commits.ts';
 import { FormError, formBody } from '../form-body.ts';
 import { loadConfig, type LoadedConfig } from '../config.ts';
 import { readLine, readText } from '../files.ts';
@@ -20,7 +21,7 @@ import { fail, neededSlice, parseOptions, say } from './common.ts';
 
 const CALL_TIMEOUT_MS = 60_000;
 
-type CallSetup = { dir: string; worktree: string; loaded: LoadedConfig; apiUrl: string; values: Record<string, string>; secrets: string[] };
+type CallSetup = { dir: string; worktree: string; loaded: LoadedConfig; apiUrl: string; values: Record<string, string>; secrets: string[]; stamp: Stamp };
 
 async function apiUrlFor(dir: string, loaded: LoadedConfig): Promise<string> {
   const url = sliceApiUrl(dir) ?? loaded.config.app.api?.url;
@@ -50,11 +51,11 @@ async function setup(templates: string[], role: string | undefined): Promise<Cal
       fail(`login failed: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
   }
-  return { dir, worktree, loaded, apiUrl, values, secrets };
+  return { dir, worktree, loaded, apiUrl, values, secrets, stamp: stampNow(worktree, dir, loaded.config.paths.specSuffix) };
 }
 
 function report(prepared: CallSetup, name: string, calls: ApiCall[]): number {
-  const files = writeCallEvidence(prepared.dir, sliceId(prepared.dir), name, calls, prepared.secrets);
+  const files = writeCallEvidence(prepared.dir, sliceId(prepared.dir), name, calls, prepared.secrets, prepared.stamp);
   let failed = false;
   calls.forEach((call, index) => {
     const shown = redactCall(call, prepared.secrets);

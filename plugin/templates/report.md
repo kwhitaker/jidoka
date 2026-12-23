@@ -27,6 +27,10 @@ TODO: one row per criterion in the slice file. "Decided by" is `script` (name th
 | # | Criterion | Decided by | Result | Steps to reach it | Evidence |
 |---|---|---|---|---|---|
 
+## Evidence kept
+
+TODO: one line for each capture or API call that you kept although an in-scope file changed after its commit, as `evidence/<file>: <why the change does not affect it>`. The gate names each one. "None" if there are none.
+
 ## Check by hand
 
 TODO: numbered steps for a coworker who has not read this report. One action and one expected result per step, with the URL and the login. Cover every `judgement` row, each behaviour a capture cannot show, and each hunk that needs a careful read.

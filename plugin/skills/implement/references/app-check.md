@@ -43,6 +43,15 @@ An `api` or `full-stack` slice reaches its API first. See "A slice with its own 
 6. Leave both running when you stop. `jidoka serve --stop` stops both and keeps the database. `jidoka done` and `jidoka abandon` drop it.
 7. After a fix, run `jidoka serve --restart`. It restarts the API and the dev server on the same ports and keeps the database.
 
+## Commit before you save evidence
+
+Each capture and each API call records the commit it was saved at. Commit the work, then take the evidence. The gate fails evidence when an in-scope file, specs aside, changed after that commit, or was not committed at the time. Then do one of these:
+
+- Take it again, under the same name.
+- Keep it, when the change cannot affect what it shows. Add the line `evidence/<file name>: <why>` under "Evidence kept" in the report.
+
+`jidoka evidence collect` refuses a capture that is older than the last commit. Take that capture again.
+
 ## Log in
 
 When `app.login` is set, log in with `jidoka login`. It works with every value of `app.server`.

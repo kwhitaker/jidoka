@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import { parseConfig } from '../plugin/src/config.ts';
 import type { GateSlice } from '../plugin/src/gate/api.ts';
+import { writeCaptureStamp, type Stamp } from '../plugin/src/evidence-commits.ts';
 import { checkedInApp } from '../plugin/src/gate/criteria-evidence.ts';
 import type { SliceKind } from '../plugin/src/slice-kind.ts';
+import { fingerprint } from '../plugin/src/slice.ts';
 import { createLibrary } from '../plugin/src/gate/library.ts';
 import { fakeCommand, git, removeDir, tempDir, withPath, write } from './helpers.ts';
 
@@ -270,9 +272,17 @@ describe('gate library', () => {
       '',
     ].join('\n');
 
+    function saveEvidence(name: string, stamp: object = { commit: git(repo, 'rev-parse', 'HEAD').trim(), uncommitted: [] }): void {
+      if (name.endsWith('.api.json')) write(join(sliceDir, 'evidence', name), JSON.stringify(stamp));
+      else {
+        write(join(sliceDir, 'evidence', name), 'x');
+        writeCaptureStamp(sliceDir, name, stamp as Stamp);
+      }
+    }
+
     function evidenceFor(kind: SliceKind, files: string[], report: string): ReturnType<ReturnType<typeof createLibrary>['criteriaEvidence']> {
       write(join(sliceDir, 'slice.md'), TABLE);
-      for (const name of files) write(join(sliceDir, 'evidence', name), 'x');
+      for (const name of files) saveEvidence(name);
       write(join(sliceDir, 'report.md'), report);
       return createLibrary(sliceFor(configWith({ paths: { source: 'src', specSuffix: ['.spec.ts'] } }), 'ab-12', kind)).criteriaEvidence();
     }
@@ -308,6 +318,82 @@ describe('gate library', () => {
     it('refuses evidence the report does not name', () => {
       const result = evidenceFor('api', ['ab-12-2-spinner.api.json', 'ab-12-3-status.api.json'], 'evidence/ab-12-2-spinner.api.json');
       assert.match(result.lines.join('\n'), /criterion 3: report\.md names none of evidence\/ab-12-3-status\.api\.json/);
+    });
+
+    describe('after the code changed', () => {
+      const CALL = 'ab-12-2-spinner.api.json';
+      const SHOT = 'ab-12-2-spinner.png';
+      const SCOPE = '\n## In scope\n- `src/api/`\n- `src/ui/*.ts`\n';
+
+      beforeEach(() => {
+        write(join(repo, 'src/api/a.ts'), 'one\n');
+        write(join(repo, 'src/ui/b.ts'), 'one\n');
+        commit('code');
+        for (const name of [CALL, SHOT]) saveEvidence(name);
+      });
+
+      function check(kind: SliceKind, name: string, kept = 'None'): string {
+        write(join(sliceDir, 'slice.md'), `${TABLE.split('| 3 |')[0]}${SCOPE}`);
+        write(join(sliceDir, 'report.md'), `See evidence/${name}\n\n## Evidence kept\n\n${kept}\n\n## Next\n`);
+        const config = configWith({ paths: { source: 'src', specSuffix: ['.spec.ts'] } });
+        const result = createLibrary(sliceFor(config, 'ab-12', kind)).criteriaEvidence();
+        return result.passed ? 'pass' : result.lines.join('\n');
+      }
+
+      it('refuses a call and a capture saved before an in-scope file changed', () => {
+        write(join(repo, 'src/api/a.ts'), 'two\n');
+        commit('change');
+        assert.match(check('api', CALL), /spinner\.api\.json was saved at [0-9a-f]{10}, and these in-scope files changed after that commit: src\/api\/a\.ts\./);
+        assert.match(check('ui', SHOT), /spinner\.png was saved at .*src\/api\/a\.ts/);
+      });
+
+      it('counts a deleted file and a file that a glob covers', () => {
+        git(repo, 'rm', '-q', 'src/ui/b.ts');
+        commit('delete');
+        assert.match(check('api', CALL), /src\/ui\/b\.ts/);
+      });
+
+      it('passes when only a spec or an out-of-scope file changed', () => {
+        write(join(repo, 'src/api/a.spec.ts'), 'x\n');
+        write(join(repo, 'README.md'), 'x\n');
+        commit('spec');
+        assert.equal(check('api', CALL), 'pass');
+      });
+
+      it('passes after a reword, which changes no file', () => {
+        git(repo, 'commit', '-q', '--amend', '-m', 'reworded');
+        assert.equal(check('api', CALL), 'pass');
+      });
+
+      it('accepts stale evidence that the report keeps with a reason, and no empty reason', () => {
+        write(join(repo, 'src/api/a.ts'), 'two\n');
+        commit('change');
+        assert.equal(check('api', CALL, `- \`evidence/${CALL}\`: the change is a log line`), 'pass');
+        assert.match(check('api', CALL, `- evidence/${CALL}:  `), /without a reason/);
+        assert.match(check('api', CALL, '- evidence/ab-12-9-other.api.json: other'), /Take it again/);
+      });
+
+      it('refuses evidence saved over uncommitted in-scope files', () => {
+        saveEvidence(CALL, { commit: git(repo, 'rev-parse', 'HEAD').trim(), uncommitted: ['src/api/a.ts'] });
+        assert.match(check('api', CALL), /src\/api\/a\.ts/);
+      });
+
+      it('makes a recorded gate pass out of date when evidence is taken again under the same name', () => {
+        const before = fingerprint(repo, sliceDir);
+        write(join(repo, 'README.md'), 'x\n');
+        commit('other');
+        const moved = fingerprint(repo, sliceDir);
+        saveEvidence(CALL);
+        assert.notEqual(fingerprint(repo, sliceDir), moved);
+        assert.notEqual(moved, before);
+      });
+
+      it('refuses evidence with no commit, or with a commit git does not have', () => {
+        saveEvidence(CALL, {});
+        assert.match(check('api', CALL), /has no recorded commit/);
+        saveEvidence(CALL, { commit: 'a'.repeat(40), uncommitted: [] });
+        assert.match(check('api', CALL), /which git no longer has/);
+      });
     });
   });
 });

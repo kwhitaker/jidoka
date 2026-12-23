@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, rmSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, rmSync, utimesSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -108,6 +108,31 @@ describe('cli lifecycle and gate', () => {
     assert.equal(read(box.sliceFile(join('evidence', '1-saved-light.png'))), 'png');
     assert.equal(existsSync(join(box.home, 'browser-output', '1-saved-light.png')), false);
     assert.equal(existsSync(join(box.home, 'browser-output', 'other-slice.png')), true);
+  });
+
+  it('evidence collect records the commit and the uncommitted in-scope files, but no spec', () => {
+    box.newSlice();
+    write(box.sliceFile('slice.md'), '# Slice\n\n## In scope\n- `src/**`\n');
+    write(join(box.worktree, 'src', 'a.ts'), 'a');
+    write(join(box.worktree, 'src', 'a.spec.ts'), 'a');
+    write(join(box.worktree, 'other.ts'), 'a');
+    write(join(box.home, 'browser-output', 'ab-1-1-a.png'), 'png');
+    const result = box.jidoka(['evidence', 'collect', 'ab-1-1-a.png']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /not committed.*src\/a\.ts/);
+    const stamps = JSON.parse(read(box.sliceFile(join('evidence', 'commits.json')))) as unknown;
+    assert.deepEqual(stamps, { 'ab-1-1-a.png': { commit: box.base, uncommitted: ['src/a.ts'] } });
+  });
+
+  it('evidence collect refuses a capture older than the last commit', () => {
+    box.newSlice();
+    const capture = join(box.home, 'browser-output', 'ab-1-1-a.png');
+    write(capture, 'png');
+    utimesSync(capture, 1000, 1000);
+    const result = box.jidoka(['evidence', 'collect', 'ab-1-1-a.png']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /saved before the last commit.*ab-1-1-a\.png/);
+    assert.equal(existsSync(capture), true);
   });
 
   it('evidence collect refuses a path and a missing file, and moves nothing', () => {

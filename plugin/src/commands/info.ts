@@ -4,8 +4,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { exists, isFile, readLine } from '../files.ts';
+import { loadConfig } from '../config.ts';
+import { stampNow, writeCaptureStamp } from '../evidence-commits.ts';
+import { exists, isFile, mtimeSeconds, readLine } from '../files.ts';
 import { writeEvidencePage } from '../evidence-page.ts';
+import { gitOut } from '../git.ts';
 import { NAME } from '../name.ts';
 import { browserOutputDir, PLUGIN_ROOT, TEMPLATES } from '../paths.ts';
 import { runningFromFile } from '../procs.ts';
@@ -169,9 +172,20 @@ function collectEvidence(dir: string, names: string[]): void {
   if (missing.length > 0) {
     fail(`not in ${source}: ${missing.join(', ')}. Save the capture with a bare file name first`);
   }
+  const worktree = readLine(file(dir, 'worktree'));
+  const committed = Number(gitOut(worktree, ['log', '-1', '--format=%ct', 'HEAD']));
+  const old = names.filter((name) => (mtimeSeconds(join(source, name)) ?? 0) < committed);
+  if (old.length > 0) {
+    fail(`saved before the last commit, so they may show older code: ${old.join(', ')}. Take them again, then collect them`);
+  }
+  const stamp = stampNow(worktree, dir, loadConfig(worktree).config.paths.specSuffix);
+  if (stamp.uncommitted.length > 0) {
+    warn(`${NAME}: these in-scope files are not committed, so the gate will count the captures as out of date: ${stamp.uncommitted.join(', ')}`);
+  }
   mkdirSync(join(dir, 'evidence'), { recursive: true });
   for (const name of names) {
     moveFile(join(source, name), join(dir, 'evidence', name));
+    writeCaptureStamp(dir, name, stamp);
     say(`collected evidence/${name}`);
   }
 }

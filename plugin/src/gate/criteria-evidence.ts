@@ -1,10 +1,12 @@
 // Each criterion checked in the running app needs evidence that the report names: a capture for a
 // ui slice, an API call for an api slice, either for a full-stack slice. A criterion that a spec
 // checks needs none here, unless its "Checked by" cell also names the app or the API. A criterion
-// checked "by hand" by the person needs none.
+// checked "by hand" by the person needs none. Evidence saved before an in-scope file last changed
+// fails, unless the report keeps it and says why.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { changedSince, readStamp } from '../evidence-commits.ts';
 import { NAME } from '../name.ts';
 import { isDir, readText } from '../files.ts';
 import type { SliceKind } from '../slice-kind.ts';
@@ -13,7 +15,7 @@ import { criteriaRows } from './criteria-specs.ts';
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 const API_CALL = /\.api\.json$/i;
 
-export type EvidenceOptions = { sliceDir: string; sliceId: string; kind: SliceKind; suffixes: string[] };
+export type EvidenceOptions = { worktree: string; sliceDir: string; sliceId: string; kind: SliceKind; suffixes: string[] };
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -42,6 +44,48 @@ function wanted(kind: SliceKind): { test: (file: string) => boolean; what: strin
   return { test: (file) => IMAGE.test(file) || API_CALL.test(file), what: 'a capture or an API call', how: `a capture, or '${NAME} api call' or '${NAME} http' with --as <n>-<what>` };
 }
 
+const KEPT_HEADING = '## Evidence kept';
+const SHOWN_FILES = 5;
+
+// The lines "evidence/<file>: <reason>" under "## Evidence kept", by file name.
+export function keptEvidence(report: string): Map<string, string> {
+  const body = /^## Evidence kept[ \t]*\r?$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(report)?.[1] ?? '';
+  const kept = new Map<string, string>();
+  for (const line of body.split('\n')) {
+    const match = /^\s*(?:[-*]\s+)?`?evidence\/([A-Za-z0-9._-]+?)`?\s*(?::(.*))?$/.exec(line.trimEnd());
+    if (match?.[1]) kept.set(match[1], (match[2] ?? '').trim());
+  }
+  return kept;
+}
+
+function staleProblem(options: EvidenceOptions, name: string, sliceMarkdown: string): string | undefined {
+  const stamp = readStamp(options.sliceDir, name);
+  if (!stamp) return 'has no recorded commit';
+  const changed = changedSince(options.worktree, stamp, sliceMarkdown, options.suffixes);
+  const at = stamp.commit.slice(0, 10);
+  if (!changed) return `was saved at ${at}, which git no longer has`;
+  if (changed.length === 0) return undefined;
+  const more = changed.length > SHOWN_FILES ? ` and ${changed.length - SHOWN_FILES} more` : '';
+  return `was saved at ${at}, and these in-scope files changed after that commit: ${changed.slice(0, SHOWN_FILES).join(', ')}${more}`;
+}
+
+function staleMisses(options: EvidenceOptions, files: string[], report: string): string[] {
+  const sliceMarkdown = readText(join(options.sliceDir, 'slice.md'));
+  const kept = keptEvidence(report);
+  const ofCriterion = new RegExp(`^${escapeRegExp(options.sliceId)}-\\d+-`);
+  const misses: string[] = [];
+  for (const name of files) {
+    if (!ofCriterion.test(name) || !(IMAGE.test(name) || API_CALL.test(name)) || !report.includes(`evidence/${name}`)) continue;
+    const problem = staleProblem(options, name, sliceMarkdown);
+    if (!problem || kept.get(name)) continue;
+    const fix = kept.has(name)
+      ? `"${KEPT_HEADING}" in report.md names it without a reason. Say why the change does not affect it`
+      : `Take it again, or keep it with a line "evidence/${name}: <why the change does not affect it>" under "${KEPT_HEADING}" in report.md`;
+    misses.push(`evidence/${name} ${problem}. ${fix}`);
+  }
+  return misses;
+}
+
 export function evidenceMisses(options: EvidenceOptions): string[] {
   const folder = join(options.sliceDir, 'evidence');
   const files = isDir(folder) ? readdirSync(folder) : [];
@@ -58,5 +102,5 @@ export function evidenceMisses(options: EvidenceOptions): string[] {
       misses.push(`criterion ${number}: report.md names none of ${found.map((file) => `evidence/${file}`).join(', ')}`);
     }
   }
-  return misses;
+  return [...misses, ...staleMisses(options, files, report)];
 }

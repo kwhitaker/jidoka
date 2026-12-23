@@ -348,7 +348,7 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     },
 
     criteriaEvidence() {
-      const misses = evidenceMisses({ sliceDir: slice.dir, sliceId: slice.id, kind: slice.kind, suffixes: config.paths.specSuffix });
+      const misses = evidenceMisses({ worktree, sliceDir: slice.dir, sliceId: slice.id, kind: slice.kind, suffixes: config.paths.specSuffix });
       if (misses.length === 0) {
         return pass(`slice kind: ${slice.kind}`);
       }

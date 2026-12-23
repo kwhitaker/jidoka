@@ -181,7 +181,9 @@ function evidenceFiles(dir: string): string[] {
       if (entry.isDirectory()) {
         walk(path);
       } else if (entry.isFile() && !(folder === root && entry.name === 'index.html')) {
-        found.push(path.slice(root.length + 1).replaceAll('\\', '/'));
+        // A retake keeps its name, so the JSON files, which hold the commits, count by content.
+        const content = entry.name.endsWith('.json') ? `\t${sha256(readMaybe(path))}` : '';
+        found.push(`${path.slice(root.length + 1).replaceAll('\\', '/')}${content}`);
       }
     }
   };
