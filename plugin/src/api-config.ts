@@ -62,6 +62,8 @@ export type ApiConfig = {
   env: Record<string, string>;
   // The API's code and schema. They decide the slice kind.
   paths: string[];
+  // Globs of the tests that call the API through HTTP. Each API criterion must name one.
+  httpTests: string[];
   slice?: SliceApiConfig;
   database?: DatabaseConfig;
   client?: ClientConfig;
@@ -171,7 +173,7 @@ function parseMaxSlices(value: Json | undefined): number | undefined {
 
 export function parseApi(value: Json | undefined): ApiConfig | undefined {
   if (value === undefined) return undefined;
-  if (typeof value === 'string') return { url: value.replace(/\/+$/, ''), prepare: [], env: {}, paths: [] };
+  if (typeof value === 'string') return { url: value.replace(/\/+$/, ''), prepare: [], env: {}, paths: [], httpTests: [] };
   if (!isObject(value)) throw new ConfigError('app.api must be a URL or an object with "url"');
   const url = optionalString(value.url, 'app.api.url');
   if (!url) throw new ConfigError('app.api.url is missing');
@@ -182,6 +184,7 @@ export function parseApi(value: Json | undefined): ApiConfig | undefined {
     start: command(value.start, 'app.api.start'),
     env: stringMap(value.env, 'app.api.env'),
     paths: stringList(value.paths, 'app.api.paths', []),
+    httpTests: stringList(value.httpTests, 'app.api.httpTests', []),
     slice: parseSlice(value.slice),
     database: parseDatabase(value.database),
     client: parseClient(value.client),

@@ -84,7 +84,7 @@ Close the browser when the captures are done.
 
 ## Check the API
 
-Do this for an `api` or `full-stack` slice, for each criterion that the API decides.
+Do this for an `api` or `full-stack` slice, for each criterion that the API decides. The call is not the only check: the criterion also names an HTTP-level test, unless the config waives `httpTests`.
 
 1. Run the calls after `jidoka serve` printed the slice API. The commands call the slice's own API when it runs. Otherwise they call the shared API.
 2. With `app.api.client` set, use `api call` when the collection has a request for the endpoint. Run `cd <worktree> && jidoka api call <request> --as <criterion number>-<what> [--var <name>=<value>]... [--role <role>]`. The request is a file of the client. For the Bruno adapter it is a `.bru` file of the repo's collection, as a path from the worktree root. Assertions in the file become the call's checks. Pass a value that changes per call, such as an id from an earlier call, with `--var <name>=<value>`.

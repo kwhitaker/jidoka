@@ -35,6 +35,7 @@
       "url": "http://localhost:3000",
       "start": ["pnpm", "--filter", "api", "dev"],
       "paths": ["apps/api/**"],
+      "httpTests": ["apps/api/test/http/**"],
       "slice": {
         "ports": [3101, 3102, 3103, 3104],
         "prepare": [

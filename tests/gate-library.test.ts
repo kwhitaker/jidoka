@@ -320,6 +320,61 @@ describe('gate library', () => {
       assert.match(result.lines.join('\n'), /criterion 3: report\.md names none of evidence\/ab-12-3-status\.api\.json/);
     });
 
+    describe('with app.api.httpTests', () => {
+      const HTTP = 'src/http/save.test.ts';
+      const CALL = 'ab-12-1-save.api.json';
+
+      beforeEach(() => {
+        for (const path of [HTTP, 'src/unit/rule.test.ts', 'src/unit/twice.test.ts', 'src/http/twice.test.ts']) {
+          write(join(repo, path), 'x\n');
+        }
+        commit('tests');
+      });
+
+      function check(cell: string, kind: SliceKind = 'api', options: { waived?: boolean; file?: string } = {}): string {
+        const file = options.file ?? CALL;
+        saveEvidence(file);
+        write(join(sliceDir, 'slice.md'), `| # | Criterion | Source | Checked by |\n|---|---|---|---|\n| 1 | Saves | issue | ${cell} |\n`);
+        write(join(sliceDir, 'report.md'), `evidence/${file}\n`);
+        const config = configWith({
+          paths: { source: 'src', specSuffix: ['.test.ts'] },
+          app: { api: { url: 'http://localhost:1', paths: ['src/**'], httpTests: ['src/http/**'] } },
+          guardrails: options.waived ? { waivers: [{ item: 'httpTests', reason: 'no way to run one' }] } : {},
+        });
+        const result = createLibrary(sliceFor(config, 'ab-12', kind)).criteriaEvidence();
+        return result.passed ? 'pass' : result.lines.join('\n');
+      }
+
+      it('needs both the call and the HTTP-level test', () => {
+        assert.equal(check('`save.test.ts`: "saves", and a call to the API'), 'pass');
+        assert.match(check('a call to the API'), /must also name an HTTP-level test/);
+        assert.match(check('`rule.test.ts`: "saves", and a call to the API'), /must also name an HTTP-level test/);
+        assert.match(check('`gone.test.ts`: "saves", and a call to the API'), /must also name an HTTP-level test/);
+        assert.match(check(`${HTTP}: "saves"`), /must also name the saved call/);
+      });
+
+      it('asks for the path when a name is both a unit spec and an HTTP-level test', () => {
+        assert.match(check('`twice.test.ts`: "saves", and a call to the API'), /by its path/);
+        assert.equal(check('`http/twice.test.ts`: "saves", and a call to the API'), 'pass');
+      });
+
+      it('leaves out a unit-spec criterion, a check by hand, and a ui slice', () => {
+        assert.equal(check('`rule.test.ts`: "saves"'), 'pass');
+        assert.equal(check('by hand: owner'), 'pass');
+        assert.equal(check('in the app, after a call', 'ui', { file: 'ab-12-1-save.png' }), 'pass');
+      });
+
+      it('leaves out a screen criterion of a full-stack slice, and takes no capture for a call', () => {
+        const file = 'ab-12-1-save.png';
+        assert.equal(check('in the app: open the list', 'full-stack', { file }), 'pass');
+        assert.match(check('`save.test.ts`: "saves", and a call to the API', 'full-stack', { file }), /needs an API call/);
+      });
+
+      it('lifts the rule with a waiver', () => {
+        assert.equal(check('a call to the API', 'api', { waived: true }), 'pass');
+      });
+    });
+
     describe('after the code changed', () => {
       const CALL = 'ab-12-2-spinner.api.json';
       const SHOT = 'ab-12-2-spinner.png';

@@ -6,12 +6,14 @@ import { join } from 'node:path';
 
 import { ALWAYS_GUARDED, type Config } from '../config.ts';
 import { git, gitLines, gitOk, gitOut } from '../git.ts';
+import { matchesAny } from '../glob.ts';
 import {
   COMMAND_NAMES,
   GENERIC,
   GENERIC_RULES,
   GUARDRAILS_DIR,
   GUARDRAIL_TEMPLATES,
+  isSpecPath,
   pointerProblems,
   waiverFor,
   type CommandName,
@@ -250,6 +252,25 @@ function loginRow(context: Readiness): Row {
   }
 }
 
+// Each API criterion of a slice must name a test that calls the API through HTTP and stays in the
+// repo, so doctor asks where those tests are before a slice needs one.
+function httpTestsRow(context: Readiness): Row {
+  const globs = context.config.app.api?.httpTests ?? [];
+  if (globs.length === 0) {
+    return miss(
+      'HTTP-level tests',
+      'Name the tests that call the API through HTTP in app.api.httpTests, as globs such as "apps/api/test/**/*.test.ts".',
+      'If this repo cannot run one, waive httpTests in guardrails.waivers with the reason.',
+    );
+  }
+  const suffixes = context.config.paths.specSuffix;
+  const count = gitLines(context.repo, ['ls-files']).filter((path) => isSpecPath(path, suffixes) && matchesAny(path, globs)).length;
+  const what = `HTTP-level tests: ${globs.join(', ')}`;
+  return count > 0
+    ? ok(`${what} (${count})`)
+    : note(what, `No tracked test matches yet. A test must also end in one of paths.specSuffix: ${suffixes.join(', ')}`);
+}
+
 function optionalRuleRow(context: Readiness, item: 'decisionRecords' | 'enforcement', label: string): Row {
   const pointer = context.config.guardrails[item];
   if (!pointer || pointer === GENERIC) {
@@ -286,6 +307,9 @@ export function readinessChecks(context: Readiness): void {
   emitRows(context, [['suppressions', 'suppressions', () => suppressionRow(context)]]);
   fileRows(context);
   emitRows(context, [['login', 'login', () => loginRow(context)]]);
+  if (context.config.app.api && context.config.app.api.paths.length > 0) {
+    emitRows(context, [['httpTests', 'HTTP-level tests', () => httpTestsRow(context)]]);
+  }
   stackRows(context);
   optionalRows(context);
 }

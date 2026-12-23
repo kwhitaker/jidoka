@@ -195,6 +195,23 @@ describe('the slice API', () => {
     assert.match(refused.stderr, /Use one of: ui, api, full-stack/);
   });
 
+  it('refuses to start while an API criterion names only the call or only the HTTP-level test', () => {
+    config({ httpTests: ['server/http/**/*.http.test.ts'] });
+    box.newSlice();
+    const start = (cell: string): ReturnType<Sandbox['jidoka']> => {
+      const table = `| # | Criterion | Source | Checked by |\n|---|---|---|---|\n| 1 | Saves | issue | ${cell} |\n`;
+      write(box.sliceFile('slice.md'), `# Slice\n\n## In scope\n- \`server/**\`\n\n## Acceptance criteria\n\n${table}`);
+      return box.jidoka(['start']);
+    };
+    const callOnly = start('a call to the API');
+    assert.equal(callOnly.status, 1);
+    assert.match(callOnly.stderr, /criterion 1 .*must also name an HTTP-level test/);
+    assert.equal(box.state(), 'planning');
+    assert.match(start('`save.http.test.ts`: "saves"').stderr, /must also name the saved call/);
+    const both = start('`save.http.test.ts`: "saves", and a call to the API');
+    assert.equal(both.status, 0, both.stderr);
+  });
+
   it('serves an api slice with only its own API and database, and done drops the database', () => {
     config();
     assert.equal(startSlice(['server/routes.ts']).status, 0);

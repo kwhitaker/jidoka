@@ -360,7 +360,7 @@ describe('doctor: the gate steps', () => {
 
   function apiWith(database: Json | undefined, prepare: string[][] = []): Json {
     const slice = { ports: [3999], prepare, start: PASS, ready: '/health', env: { PORT: '{port}' } };
-    return { api: { url: 'http://localhost:3999', paths: ['api/**'], slice, ...(database ? { database } : {}) } };
+    return { api: { url: 'http://localhost:3999', paths: ['api/**'], httpTests: ['api/http/**'], slice, ...(database ? { database } : {}) } };
   }
 
   it('runs each gate step once on the base, and misses one that fails there', () => {
@@ -834,6 +834,21 @@ describe('doctor: the stack start', () => {
     assertRow(project.readiness(), 'api', 'note');
     project.config({ app: { api: 'http://localhost:1' } });
     assert.match(detailOf(assertRow(project.readiness(), 'api', 'note')), /person starts the API/);
+  });
+
+  it('misses app.api.httpTests when the config names API paths, and takes globs or a waiver', () => {
+    const api = { url: 'http://localhost:1', paths: ['api/**'] };
+    const id = 'HTTP-level tests';
+    project.config({ app: { api } });
+    assert.match(detailOf(assertRow(project.readiness(), id, 'MISS')), /app\.api\.httpTests/);
+    project.config({ app: { api }, guardrails: { waivers: [{ item: 'httpTests', reason: 'the API needs hardware' }] } });
+    assert.match(detailOf(assertRow(project.readiness(), id, 'waived')), /needs hardware/);
+    project.config({ app: { api: { ...api, httpTests: ['api/http/**'] } } });
+    assertRow(project.readiness(), id, 'note');
+    project.commit('Add an HTTP test', { 'api/http/a.test.ts': 'x\n' });
+    assertRow(project.readiness(), id, 'ok');
+    project.config({ app: { api: { url: 'http://localhost:1' } } });
+    assert.equal(project.readiness().rows.some((found) => found.what.startsWith(id)), false);
   });
 
   it('lists the dev server ports', () => {

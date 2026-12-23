@@ -15,6 +15,7 @@ import { listAddedComments } from './comments.ts';
 import { evidenceMisses } from './criteria-evidence.ts';
 import { criteriaMisses } from './criteria-specs.ts';
 import { duplicatedStyles } from './duplicate-styles.ts';
+import { httpTestMisses, httpTestsRequired } from './http-tests.ts';
 import { sameJson } from './json-same.ts';
 
 const DISABLING =
@@ -348,7 +349,11 @@ export function createLibrary(slice: GateSlice): GateLibrary {
     },
 
     criteriaEvidence() {
-      const misses = evidenceMisses({ worktree, sliceDir: slice.dir, sliceId: slice.id, kind: slice.kind, suffixes: config.paths.specSuffix });
+      const { dir: sliceDir, kind } = slice;
+      const misses = [
+        ...evidenceMisses({ worktree, sliceDir, sliceId: slice.id, kind, suffixes: config.paths.specSuffix, httpTests: httpTestsRequired(kind, config) }),
+        ...httpTestMisses({ sliceDir, worktree, kind, config, planned: false }),
+      ];
       if (misses.length === 0) {
         return pass(`slice kind: ${slice.kind}`);
       }

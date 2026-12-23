@@ -15,23 +15,33 @@ import { criteriaRows } from './criteria-specs.ts';
 const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
 const API_CALL = /\.api\.json$/i;
 
-export type EvidenceOptions = { worktree: string; sliceDir: string; sliceId: string; kind: SliceKind; suffixes: string[] };
+export type EvidenceOptions = { worktree: string; sliceDir: string; sliceId: string; kind: SliceKind; suffixes: string[]; httpTests?: boolean };
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// The cell without quoted test names and code spans, which may hold any word.
-function plainWords(cell: string): string {
-  return cell.replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, ' ');
+// The cell without quoted test names, code spans and spec paths, which may hold any word.
+export function plainWords(cell: string, suffixes: string[]): string {
+  return cell
+    .replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, ' ')
+    .split(/\s+/)
+    .filter((word) => !suffixes.some((suffix) => word.includes(suffix)))
+    .join(' ');
 }
 
 export function checkedInApp(cell: string, suffixes: string[]): boolean {
-  const words = plainWords(cell);
+  const words = plainWords(cell, suffixes);
   if (/\bby hand\b/i.test(words)) return false;
   const namesSpec = /\bspec\b/i.test(words) || suffixes.some((suffix) => cell.includes(suffix));
   if (!namesSpec) return cell.trim() !== '';
   return /\b(app|api|screen|capture|call)\b/i.test(words);
+}
+
+// True when the cell says that a call to the API checks the criterion.
+export function namesCall(cell: string, kind: SliceKind, suffixes: string[]): boolean {
+  if (!checkedInApp(cell, suffixes)) return false;
+  return kind === 'api' || /\b(api|call)\b/i.test(plainWords(cell, suffixes));
 }
 
 function wanted(kind: SliceKind): { test: (file: string) => boolean; what: string; how: string } {
@@ -90,10 +100,11 @@ export function evidenceMisses(options: EvidenceOptions): string[] {
   const folder = join(options.sliceDir, 'evidence');
   const files = isDir(folder) ? readdirSync(folder) : [];
   const report = readText(join(options.sliceDir, 'report.md'));
-  const want = wanted(options.kind);
   const misses: string[] = [];
   for (const { number, cell } of criteriaRows(join(options.sliceDir, 'slice.md'))) {
     if (!checkedInApp(cell, options.suffixes)) continue;
+    // Beside an HTTP-level test, a capture does not stand in for the call the criterion names.
+    const want = wanted(options.httpTests && namesCall(cell, options.kind, options.suffixes) ? 'api' : options.kind);
     const prefix = new RegExp(`^${escapeRegExp(options.sliceId)}-${number}-`);
     const found = files.filter((file) => prefix.test(file) && want.test(file));
     if (found.length === 0) {

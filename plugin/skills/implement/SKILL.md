@@ -76,6 +76,7 @@ Done when you can state the base and why.
 - `jidoka start` derives the slice kind from the In scope paths and `app.api.paths`. Only when the paths mislead, set the kind by hand with a line `- Kind: <kind>` in the header list.
 - Every criterion needs a source (an issue line, a mock, a recorded decision, or the reference) and a named check.
 - A spec check has this form: `<spec file>`: "<test name>". The gate checks that the file holds a test with that name, so the name you write is the name the test must get.
+- In an `api` or `full-stack` slice, a criterion that an API call checks names two things: a test that goes through HTTP and stays in the repo, and the call. For example: `routes.test.ts`: "rejects an empty name", and a call to the API. `app.api.httpTests` in `jidoka config` says which files count. `jidoka start` and the gate refuse a criterion that names only one. A waiver for `httpTests` lifts the rule. If the repo cannot run such a test and has no waiver, run `jidoka block` and ask.
 - Where the issue gives no criteria, draft them and mark each "drafted, needs the person".
 - Run `jidoka rules --for <path>` for each In scope path, and read every file it prints. Each In scope path must fall under a stack decision record. If one does not, `jidoka start` refuses with "no recorded stack decision". Then run `jidoka block` and say which area has none.
 - If the issue names a reference, follow `references/reference.md`.
@@ -196,6 +197,7 @@ A blocked slice with a clear question is a good outcome. A pass reached by weake
 - the diff adds no skipped or focused test, no lint disable, and no type-check ignore;
 - the test count does not drop;
 - each spec and test named in "Checked by" exists and has a recorded red;
+- a criterion that names an API call also names an HTTP-level test, and the reverse, unless the config waives `httpTests`;
 - commit messages have the shape from step 7;
 - the suppression baseline does not grow;
 - no added comment names an issue, a PR or a review, holds dead code, or draws a divider;

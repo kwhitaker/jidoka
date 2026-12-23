@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { configHash, freezeProblem, readFreeze, writeFreeze } from '../config-hash.ts';
 import { DEFAULT_GATE, type LoadedConfig } from '../config.ts';
+import { httpTestMisses } from '../gate/http-tests.ts';
 import { inScopePaths, sliceStack, waiverFor } from '../guardrails.ts';
 import { appendLine, epoch, exists, isoNow, readLine, readLines, readText, writeText } from '../files.ts';
 import { git, gitLines, gitOk, gitOut, mainCheckout, samePath, topLevel } from '../git.ts';
@@ -10,7 +11,7 @@ import { keyProblem, subjectPrefix } from '../issue-key.ts';
 import { NAME } from '../name.ts';
 import { notify } from '../notify.ts';
 import { activeDir, TEMPLATES } from '../paths.ts';
-import { apiScopePaths, chooseKind, writeKind, type KindChoice } from '../slice-kind.ts';
+import { apiScopePaths, chooseKind, kindOf, writeKind, type KindChoice } from '../slice-kind.ts';
 import {
   FIRST_SLICE_STEP,
   LAST_STEP,
@@ -167,6 +168,7 @@ export function start(args: string[]): void {
   checkStack(worktree, loaded, sliceMd);
   requireFileRows(worktree, loaded);
   recordKind(dir, loaded, sliceMd);
+  checkHttpTests(dir, worktree, loaded);
   setState(dir, 'running');
   say(`the gate is now enforced for ${readLine(file(dir, 'worktree'))}`);
 }
@@ -210,6 +212,14 @@ function recordKind(dir: string, loaded: LoadedConfig, sliceMd: string): void {
     `note: these In scope paths are API code or schema: ${hits.join(', ')}. The shared API runs the main checkout's code, ` +
       'so the in-app check does not show this change. Say so in the report, and check it with tests',
   );
+}
+
+// The gate checks this again. Here it stops the slice before the code exists.
+function checkHttpTests(dir: string, worktree: string, loaded: LoadedConfig): void {
+  const misses = httpTestMisses({ sliceDir: dir, worktree, kind: kindOf(dir), config: loaded.config, planned: true });
+  if (misses.length > 0) {
+    fail([...misses, 'Fix the criteria table in slice.md. Only a waiver for httpTests in the config lifts this rule'].join('\n'));
+  }
 }
 
 // A slice into an area with no recorded stack decision stops before the gate turns on.

@@ -23,7 +23,7 @@
 
 ## Acceptance criteria
 
-Each criterion names where it comes from and what checks it. When a test and a criterion disagree, the criterion wins and the slice blocks for the person.
+Each criterion names where it comes from and what checks it. When a test and a criterion disagree, the criterion wins and the slice blocks for the person. A criterion that an API call checks also names a test through HTTP, such as `routes.test.ts`: "rejects an empty name", and a call to the API.
 
 | # | Criterion | Source | Checked by |
 |---|---|---|---|

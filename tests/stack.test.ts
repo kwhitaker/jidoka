@@ -78,7 +78,7 @@ describe('the app config', () => {
   };
 
   it('reads app.api as a URL or an object', () => {
-    assert.deepEqual(parse({ api: 'http://localhost:3000' }).app.api, { url: 'http://localhost:3000', prepare: [], env: {}, paths: [] });
+    assert.deepEqual(parse({ api: 'http://localhost:3000' }).app.api, { url: 'http://localhost:3000', prepare: [], env: {}, paths: [], httpTests: [] });
     const api = parse({ api: { url: 'http://localhost:3000/', start: ['pnpm', 'dev'], prepare: [['a'], ['b']], paths: ['api/**'] } }).app.api;
     assert.equal(api?.url, 'http://localhost:3000');
     assert.deepEqual(api?.prepare, [['a'], ['b']]);

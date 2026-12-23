@@ -30,6 +30,8 @@ For each criterion that names a spec in "Checked by", check three things. The sp
 
 A criterion with no spec is always a finding to fix.
 
+When `jidoka config` lists `app.api.httpTests`, check each criterion about what an API client sees. Its test must send a request through HTTP and assert on the response. A test that calls the handler or the service directly is a finding, and so is such a criterion with only a unit spec.
+
 For each `RED` line, check that the test failed because the behaviour was missing, not because the code crashed. A red on a status 500, or on an error thrown from code that did not exist yet, did not show that the assertion can catch the missing behaviour. Each such red is a finding.
 
 An `AGAIN` line in `tdd.log` marks a test that changed after its first red, with the reason given. For each one, compare the test in the commit that added it with the test now (`git log -p -- <spec>` in the worktree). A change that makes the test easier to pass, or that stops it from checking the criterion, is a finding. A test recorded again has a second `RED` line beside its `AGAIN` line. Count tests by spec and test name, not by `RED` lines.

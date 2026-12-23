@@ -23,7 +23,7 @@ export type CommandName = (typeof COMMAND_NAMES)[number];
 
 // The readiness items a waiver can name. The machine checks are not here: no reason makes a
 // missing tool acceptable.
-export const WAIVABLE = [...COMMAND_NAMES, 'suppressions', 'testing', 'testFacts', 'priorArt', 'stack', 'guarded', 'login'] as const;
+export const WAIVABLE = [...COMMAND_NAMES, 'suppressions', 'testing', 'testFacts', 'priorArt', 'stack', 'guarded', 'login', 'httpTests'] as const;
 export type WaivableItem = (typeof WAIVABLE)[number];
 
 export type Waiver = { item: WaivableItem; reason: string };
