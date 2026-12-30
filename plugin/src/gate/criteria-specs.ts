@@ -86,7 +86,7 @@ function reds(path: string): Red[] {
   return found;
 }
 
-function nameMatches(title: string, name: string): boolean {
+export function nameMatches(title: string, name: string): boolean {
   const pattern = name.split(PLACEHOLDER).map(escapeRegExp).join('.*');
   return new RegExp(`^(?:${pattern})$`).test(title);
 }

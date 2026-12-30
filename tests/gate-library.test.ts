@@ -259,6 +259,16 @@ describe('gate library', () => {
     assert.equal(result.lines[0], 'test cases at base: 2, now: 1');
   });
 
+  it('criteria specs fail a test that changed after its red', () => {
+    write(join(sliceDir, 'slice.md'), '# Slice\n');
+    write(join(sliceDir, 'tdd.log'), 'RED\tt\tsrc/gone.spec.ts\tsaves\tAssertionError\t0123456789abcdef\n');
+    const library = createLibrary(sliceFor(configWith({ paths: { source: 'src', specSuffix: ['.spec.ts'] } })));
+    const result = library.criteriaSpecs({ reds: true });
+    assert.equal(result.passed, false);
+    assert.match(result.lines.join('\n'), /"saves" in src\/gone\.spec\.ts was removed, renamed or moved after its red/);
+    assert.equal(library.criteriaSpecs().passed, true);
+  });
+
   describe('criteria evidence', () => {
     const TABLE = [
       '## Acceptance criteria',

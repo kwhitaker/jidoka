@@ -2,9 +2,10 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { appendLine, isFile, isoNow, readLines } from './files.ts';
+import { appendLine, isFile, isoNow, readLines, readText } from './files.ts';
 import { NAME } from './name.ts';
 import type { SpecRun, TestResult, TestRunner } from './runners.ts';
+import { testFingerprint } from './test-block.ts';
 
 export const ASSERTION_PATTERNS: RegExp[] = [
   /^\s*AssertionError/,
@@ -182,8 +183,10 @@ export async function recordReds(options: SpecOptions & { names: string[]; reaso
     return 1;
   }
   let rel: string;
+  let source: string;
   try {
     const { path, worktree } = resolveSpec(options);
+    source = readText(path);
     rel = forwardSlashes(relative(worktree, path));
   } catch (error) {
     refuse((error as Error).message);
@@ -217,7 +220,11 @@ export async function recordReds(options: SpecOptions & { names: string[]; reaso
       continue;
     }
     const detail = judgement.assertion.replaceAll('\t', ' ').slice(0, 200);
-    appendLine(tddLog, ['RED', isoNow(), result.rel, name, detail].join('\t'));
+    const hash = testFingerprint(source, name);
+    appendLine(tddLog, ['RED', isoNow(), result.rel, name, detail, ...(hash ? [hash] : [])].join('\t'));
+    if (!hash) {
+      console.log(`note: the source of "${name}" was not found in ${result.rel}, so the gate cannot see a later change to it.`);
+    }
     if (repeats.includes(name) && reason !== undefined) {
       appendLine(tddLog, ['AGAIN', isoNow(), result.rel, name, reason].join('\t'));
       console.log(`red recorded again: ${result.rel} "${name}": ${judgement.assertion}`);

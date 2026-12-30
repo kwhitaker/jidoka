@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { join } from 'node:path';
 
 import { againLines, judge, recordReds, type SpecOptions } from '../plugin/src/red.ts';
+import { changedSinceRed } from '../plugin/src/gate/frozen-tests.ts';
 import { parseConfig } from '../plugin/src/config.ts';
 import { runnerFor, type TestResult } from '../plugin/src/runners.ts';
 import vitest from '../plugin/runners/vitest.ts';
@@ -156,6 +157,21 @@ writeFileSync(file, ${JSON.stringify(JSON.stringify(report))});
     assert.deepEqual(againLines(join(sliceDir, 'tdd.log')), [
       { spec: 'src/app/a.spec.ts', name: 'saves', reason: 'the spec checked the wrong button' },
     ]);
+  });
+
+  it('the gate fails a test changed after its red until it is recorded again', async () => {
+    const spec = join(dir, 'tree', 'src', 'app', 'a.spec.ts');
+    const log = join(sliceDir, 'tdd.log');
+    fakeRunner(failing);
+    write(spec, "it('saves', () => {\n  expect(1).toBe(2);\n});\n");
+    await recordReds(options);
+    assert.deepEqual(changedSinceRed(log, options.worktree), []);
+    write(spec, "it('saves', () => {\n  expect(1).toBe(1);\n});\n");
+    assert.equal(changedSinceRed(log, options.worktree).length, 1);
+    await recordReds(options);
+    assert.equal(changedSinceRed(log, options.worktree).length, 1);
+    await recordReds({ ...options, reason: 'it checked the wrong number' });
+    assert.deepEqual(changedSinceRed(log, options.worktree), []);
   });
 
   it('refuses an empty reason', async () => {

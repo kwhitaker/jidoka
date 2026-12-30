@@ -107,7 +107,7 @@ After the person says yes to the login proposal, write the script and set `app.l
 - Write tests by the testing rule and the test facts that `jidoka rules` lists.
 - The test must fail on an assertion before its implementation exists. A build error is not a red test. A unit that does not exist yet starts as a stub: its inputs and no behaviour.
 - Record each red with `jidoka red <spec> "<test name>"…`. Never write a `RED` or `AGAIN` line into `tdd.log` by hand. Notes on other lines are fine.
-- After its red, the test is frozen. Do not weaken, skip or delete it. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. Without `--reason`, `jidoka red` skips a test that already has a red and records nothing for it. The report must name each test recorded again.
+- After its red, the test is frozen, and the gate fails when its code changes. Do not weaken, skip or delete it. Formatting and whole-line comments may change. If a review finding shows that the test itself is wrong, change it, see it fail again, and record it with `jidoka red <spec> "<test name>" --reason "<why it changed>"`. Without `--reason`, `jidoka red` skips a test that already has a red and records nothing for it. The report must name each test recorded again.
 - To run a spec without recording, use `jidoka test <spec>`. Never call the test runner directly. Both commands take the test lock.
 - If a criterion and a test conflict, run `jidoka block` and say which.
 
@@ -197,6 +197,7 @@ A blocked slice with a clear question is a good outcome. A pass reached by weake
 - the diff adds no skipped or focused test, no lint disable, and no type-check ignore;
 - the test count does not drop;
 - each spec and test named in "Checked by" exists and has a recorded red;
+- no test changed after its last recorded red;
 - a criterion that names an API call also names an HTTP-level test, and the reverse, unless the config waives `httpTests`;
 - commit messages have the shape from step 7;
 - the suppression baseline does not grow;

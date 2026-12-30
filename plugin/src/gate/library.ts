@@ -15,6 +15,7 @@ import { listAddedComments } from './comments.ts';
 import { evidenceMisses } from './criteria-evidence.ts';
 import { criteriaMisses } from './criteria-specs.ts';
 import { duplicatedStyles } from './duplicate-styles.ts';
+import { changedSinceRed } from './frozen-tests.ts';
 import { httpTestMisses, httpTestsRequired } from './http-tests.ts';
 import { sameJson } from './json-same.ts';
 
@@ -333,10 +334,12 @@ export function createLibrary(slice: GateSlice): GateLibrary {
         tddLog: options.reds ? join(slice.dir, 'tdd.log') : undefined,
         cwd: worktree,
       });
+      const changed = options.reds ? changedSinceRed(join(slice.dir, 'tdd.log'), worktree) : [];
       if (misses.length === 0) {
-        return pass();
+        return changed.length === 0 ? pass() : fail(...changed);
       }
       const lines = [
+        ...changed,
         ...misses,
         'Write the missing specs, or give each spec the test name the slice file names, word for word.',
       ];
