@@ -33,6 +33,7 @@ The repo's own commands, such as type check, lint, unit tests and build. Then th
 - the diff adds no skipped or focused test, no lint disable and no type-check ignore;
 - the test count does not drop;
 - each spec the plan names exists and has a recorded red;
+- no test changed after its red, unless it was seen failing again and recorded with a reason;
 - commit messages have the repo's shape;
 - the lint suppression baseline does not grow;
 - no added comment names a ticket, holds dead code or draws a divider;

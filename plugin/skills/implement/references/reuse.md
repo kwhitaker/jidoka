@@ -15,7 +15,7 @@ Get the diff with `cd <worktree> && git diff <base>...HEAD`. Work only on code t
 - Do not touch code outside the diff.
 - Do not restructure working code for taste.
 - Do not change behaviour.
-- Do not weaken, skip or delete a test.
+- Do not change, skip or delete a test that has a `RED` line in `tdd.log`. The gate fails when its code changes.
 
 ## Checks and commit
 
