@@ -83,7 +83,7 @@ Done when you can state the base and why.
 
 Done when `slice.md` has no `{{` placeholder and each criterion has a source and a check.
 
-**5. Plan.** Show the person the slice file and the plan, then wait. This is the only planned stop before the end. The plan holds:
+**5. Plan.** If step 3 started the shared API, run `cd <worktree> && jidoka api status` first. If nothing answers, show the end of the `jidoka api start` output with the plan, and ask the person to fix the API. Show the person the slice file and the plan, then wait. This is the only planned stop before the end. The plan holds:
 - the criteria in commit groups, in commit order, with each criterion in exactly one group;
 - a PR split beside it when the plan passes about 400 changed lines, whatever the PR policy;
 - for each mechanism the change needs, its source under the prior-art rule;

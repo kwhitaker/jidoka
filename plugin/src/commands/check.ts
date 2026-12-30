@@ -2,7 +2,9 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { DEFAULT_GATE, loadConfig } from '../config.ts';
 import { appendLine, epoch, isoNow, readLine, readText, writeText } from '../files.ts';
+import { REPORT_STEP, reportSteps } from '../gate/report-steps.ts';
 import { gitLines, gitOut } from '../git.ts';
 import { appendHistory, repeatWarning } from '../history.ts';
 import { repeatLimit } from '../hook.ts';
@@ -42,6 +44,15 @@ function runGate(dir: string, worktree: string, log: string, reportOnly: boolean
     });
     child.on('close', (code) => done(code ?? 1));
   });
+}
+
+// The steps that a report-only run repeats, so a failure in them alone needs no full run.
+function repeatedSteps(dir: string, worktree: string): string[] {
+  try {
+    return reportSteps(loadConfig(worktree).config.gates[readLine(file(dir, 'gate')) || DEFAULT_GATE]);
+  } catch {
+    return [REPORT_STEP];
+  }
 }
 
 function statusDiff(before: string[], after: string[]): string[] {
@@ -137,7 +148,8 @@ export async function check(args: string[]): Promise<number> {
   }
   const result = rc === 0 ? 'pass' : 'fail';
   const failed = failedSteps(dir);
-  const onlyReportFailed = failed.length > 0 && failed.every((name) => name === 'report written');
+  const repeated = repeatedSteps(dir, worktree);
+  const onlyReportFailed = failed.length > 0 && failed.every((name) => repeated.includes(name));
   if (rc === 0 || onlyReportFailed) {
     writeText(file(dir, 'code-passed'), `${code}\n`);
   } else {

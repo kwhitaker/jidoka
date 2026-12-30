@@ -214,6 +214,22 @@ describe('the shared API, setup and the dev server', () => {
       assert.equal(readdirSync(join(box.home, 'api')).some((name) => name.endsWith('.json')), false);
     });
 
+    it('stops waiting as soon as the log matches failPattern, although the process still runs', () => {
+      const crashed = "console.log('Exited with error code 134'); setInterval(() => {}, 1000)";
+      configure({ api: apiConfig({ start: [process.execPath, '-e', crashed], failPattern: 'Exited with error code' }) });
+      box.env = { ...box.env, JIDOKA_API_WAIT: '600' };
+      const begun = Date.now();
+      const started = box.jidoka(['api', 'start']);
+      assert.equal(started.status, 1);
+      assert.match(started.stderr, /its log matches app\.api\.failPattern \(Exited with error code\)/);
+      assert.ok(Date.now() - begun < 60_000);
+      assert.equal(readdirSync(join(box.home, 'api')).some((name) => name.endsWith('.json')), false);
+    });
+
+    it('refuses a failPattern that is not a regular expression', () => {
+      assert.throws(() => parseConfig(JSON.stringify({ gate: [{ check: 'cleanTree' }], app: { api: { url: 'http://x', failPattern: '(' } } })), /app\.api\.failPattern is not a valid/);
+    });
+
     it('stops at done only after the last active slice of the repo', () => {
       configure({ api: apiConfig() });
       box.newSlice();
