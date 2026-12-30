@@ -92,12 +92,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((done) => setTimeout(done, ms));
 }
 
-async function waitForAnswer(url: string, pid: number, say: (line: string) => void): Promise<boolean> {
+// Undefined when the API answers; otherwise why it did not.
+async function waitForAnswer(api: ApiConfig, pid: number, log: string, say: (line: string) => void): Promise<string | undefined> {
+  const { url, failPattern } = api;
   const limit = Number(envValue('API_WAIT')) || DEFAULT_WAIT_SECONDS;
   const started = Date.now();
   let dots = 0;
   while (!(await answers(`${url}/`))) {
-    if (!isRunning(pid) || Date.now() - started > limit * 1000) return false;
+    if (!isRunning(pid)) return 'its process ended';
+    if (failPattern?.test(readText(log))) return `its log matches app.api.failPattern (${failPattern.source})`;
+    if (Date.now() - started > limit * 1000) return `nothing answered within ${limit}s`;
     await sleep(500);
     const seconds = Math.floor((Date.now() - started) / 1000);
     if (seconds >= (dots + 1) * 30) {
@@ -105,7 +109,7 @@ async function waitForAnswer(url: string, pid: number, say: (line: string) => vo
       say(`still waiting for ${url} (${seconds}s)`);
     }
   }
-  return true;
+  return undefined;
 }
 
 async function startUnlocked(worktree: string, loaded: LoadedConfig, api: ApiConfig, say: (line: string) => void): Promise<void> {
@@ -137,10 +141,11 @@ async function startUnlocked(worktree: string, loaded: LoadedConfig, api: ApiCon
     say(`starting the API from ${main} (log: ${files.log})`);
   }
   const record = readApiRecord(repo);
-  if (!record || !(await waitForAnswer(api.url, record.pid, say))) {
+  const failed = record ? await waitForAnswer(api, record.pid, files.log, say) : 'its process ended';
+  if (failed) {
     if (record) await stopTree(record.pid);
     rmSync(files.record, { force: true });
-    throw new StackError([`the API did not answer at ${api.url}. The end of its log (${files.log}):`, ...tail(files.log)].join('\n'));
+    throw new StackError([`the API did not answer at ${api.url}: ${failed}. The end of its log (${files.log}):`, ...tail(files.log)].join('\n'));
   }
   say(`the API answers at ${api.url}`);
 }

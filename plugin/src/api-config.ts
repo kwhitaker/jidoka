@@ -59,6 +59,8 @@ export type ApiConfig = {
   // Run in order in the main checkout before each start, such as the migrations.
   prepare: string[][];
   start?: string[];
+  // As in `slice`: a pattern in the log that means the start failed.
+  failPattern?: RegExp;
   env: Record<string, string>;
   // The API's code and schema. They decide the slice kind.
   paths: string[];
@@ -182,6 +184,7 @@ export function parseApi(value: Json | undefined): ApiConfig | undefined {
     check: command(value.check, 'app.api.check'),
     prepare: commands(value.prepare, 'app.api.prepare'),
     start: command(value.start, 'app.api.start'),
+    failPattern: pattern(value.failPattern, 'app.api.failPattern'),
     env: stringMap(value.env, 'app.api.env'),
     paths: stringList(value.paths, 'app.api.paths', []),
     httpTests: stringList(value.httpTests, 'app.api.httpTests', []),
