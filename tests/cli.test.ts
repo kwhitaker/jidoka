@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
+import { writeCaptureStamp } from '../plugin/src/evidence-commits.ts';
+import { reportSteps } from '../plugin/src/gate/report-steps.ts';
 import { git, read, write } from './helpers.ts';
 import { Sandbox } from './sandbox.ts';
 
@@ -271,6 +273,62 @@ describe('cli lifecycle and gate', () => {
     assert.match(read(box.sliceFile('gate.log')), /only "report written" runs/);
   });
 
+  it('missing evidence is fixed without a second run of the code steps', () => {
+    const path = join(box.configDir, 'config.json');
+    const count = "require('node:fs').appendFileSync(process.argv[1], 'run\\n')";
+    write(
+      path,
+      JSON.stringify({
+        ...JSON.parse(read(path)),
+        gate: {
+          listed: [
+            { name: 'unit tests', run: [process.execPath, '-e', count, box.sliceFile('code-runs')] },
+            { check: 'criteriaEvidence' },
+            { check: 'reportWritten' },
+          ],
+        },
+      }),
+    );
+    box.acceptConfig();
+    box.newSlice('listed');
+    write(
+      box.sliceFile('slice.md'),
+      '| # | Criterion | Source | Checked by |\n|---|---|---|---|\n| 1 | Opens | issue | in the app: open the list |\n',
+    );
+    writeReport('Done.\nComments added: 0\n');
+    const missing = box.jidoka(['check']);
+    assert.equal(missing.status, 2);
+    assert.match(missing.stdout, /FAIL criteria evidence/);
+    assert.equal(codeRuns(), 1);
+    assert.equal(box.jidoka(['check']).status, 2);
+    write(box.sliceFile('evidence/ab-1-1-list.png'), 'x');
+    writeCaptureStamp(box.sliceDir(), 'ab-1-1-list.png', { commit: git(box.worktree, 'rev-parse', 'HEAD').trim(), uncommitted: [] });
+    writeReport('evidence/ab-1-1-list.png\nComments added: 0\n');
+    const done = box.jidoka(['check']);
+    assert.equal(done.status, 0, done.stdout);
+    assert.equal(codeRuns(), 1);
+  });
+
+  it('a gate module that fails its evidence step runs whole again', () => {
+    write(
+      join(box.configDir, 'fake-report.ts'),
+      `import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+export default function gate({ step, lib, slice }) {
+  step('unit tests', () => (appendFileSync(join(slice.dir, 'code-runs'), 'run\\n'), true));
+  step('criteria evidence', () => false);
+  step('report written', () => lib.reportWritten());
+}
+`,
+    );
+    box.acceptConfig();
+    box.newSlice('fake-report');
+    writeReport('Done.\nComments added: 0\n');
+    assert.equal(box.jidoka(['check']).status, 2);
+    assert.equal(box.jidoka(['check']).status, 2);
+    assert.equal(codeRuns(), 2);
+  });
+
   it('a code change after a pass runs the whole gate', () => {
     box.newSlice('fake-report');
     box.changeTree('PASS');
@@ -307,5 +365,15 @@ describe('cli lifecycle and gate', () => {
     assert.ok(folder.startsWith('main-ref-'), folder);
     assert.ok(existsSync(path));
     assert.equal(box.jidoka(['ref', box.base]).stdout.trim(), path);
+  });
+});
+
+describe('reportSteps', () => {
+  it('counts the evidence step only when the list of steps holds the built-in check', () => {
+    assert.deepEqual(reportSteps([{ check: 'criteriaEvidence' }]), ['report written', 'criteria evidence']);
+    assert.deepEqual(reportSteps([{ name: 'criteria evidence', run: ['x'] }]), ['report written']);
+    assert.deepEqual(reportSteps([{ check: 'criteriaEvidence' }, { name: 'criteria evidence', run: ['x'] }]), ['report written']);
+    assert.deepEqual(reportSteps('gate.ts'), ['report written']);
+    assert.deepEqual(reportSteps(undefined), ['report written']);
   });
 });
